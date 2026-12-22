@@ -17,6 +17,44 @@ fact decided the system:
 - **Stripe**: rejected as a base. Its display type is 300-weight with negative
   letter-spacing, which disappears in glare. But see below.
 
+## The idea: painter's tape
+
+Blue tape covers anything on a quote that is not settled: a price the painter has not
+confirmed, or an area or length nobody has entered. Settling it peels the tape off. When the
+last piece is off, the quote can be sent. One rule carries the whole app, and it is a rule
+the user already works by.
+
+- **Blue means unsettled, and only that.** The button that works through taped lines is blue
+  because it leads there. Links are black and underlined. Nothing decorative is blue, with one
+  exception: the masking line on the sign-in screen, which peels when the link is sent.
+- **Black commits**: Send quote, Set price, Add lines.
+- **Tape never appears on the customer's quote.** Nothing there is unsettled.
+- **Tape is the only showpiece.** Everything around it stays flat: no shadows, no cards, no
+  second accent colour.
+- **Motion answers a tap.** Tape peels, sheets slide, the total counts. With reduced motion
+  set, all of it is instant.
+
+The code is `components/tape.tsx`; what counts as unsettled is `shared/lines.ts`.
+
+## Tablets
+
+A tablet has room for two things at once, so it stops hiding the quote.
+
+- **Sheets dock.** Whatever slides over the quote on a phone opens in a panel beside it. Same
+  component, same content: a screen offers a dock (`components/dock.ts`) and `Sheet` uses it.
+- **The list is live.** The line being settled is highlighted, and tapping another one moves to
+  it, even while tape is still coming off the first.
+- **Home is a wall of photos** with the price stuck on each, taped if the job isn't finished.
+  The picture is what a painter remembers a job by.
+- **Height counts as much as width.** Two panes need room for the number pad, so a phone on its
+  side keeps the phone layout. On a short screen the photo strip gives up its space first.
+
+## Type
+
+Archivo, self-hosted, one variable file of about 90 KB cached after the first visit. The
+wide, heavy cut (`.sign`) is for headings and totals, and the regular cut is for everything
+else. The system stack is the fallback, so a price is readable before the font arrives.
+
 ## Borrowed from Stripe: tabular figures
 
 Stripe's system uses tabular-figure type wherever money and numerics matter. That rule is
@@ -36,17 +74,17 @@ sloppy on a document a contractor is asking someone to pay against.
 | --- | --- | --- |
 | Decorative 4:3 editorial illustration | Drop entirely | No brand photography exists, and it costs load time on a truck's cell connection |
 | Display type at 52px | Cap at 36px on the app surface | 52px wastes vertical space on a 390pt viewport where every field matters |
-| `#5e5e5e` body text | Only on white; never on `canvas-soft` | Fails contrast in glare on tinted surfaces |
-| Link blue `#0000ee` | Keep | High contrast and unambiguously a link, which matters for a non-technical audience |
+| `#5e5e5e` body text | `#3d4241` | Stays readable in glare, on white and on plaster |
+| Link blue `#0000ee` | Black, underlined | Blue is reserved for tape |
+| Pill radius (999px) | 6px | Reads as a tool rather than an app-store template; the full-width size makes the target obvious |
 
 ## Minimum touch target
 
-44×44 CSS pixels absolute floor, 56px preferred for primary actions in the capture flow.
-The base system's pill radius (999px) is kept: it makes target boundaries obvious.
+44×44 CSS pixels absolute floor. Primary actions are 60px and number pad keys are 52px.
 
 ## Two surfaces, one system
 
-- **App UI** (contractor, phone, daylight): full Uber system, maximum contrast, big targets.
+- **App UI** (contractor, phone, daylight): maximum contrast, big targets, tape.
 - **Quote document** (customer, any device, often desktop email): same palette, but
   document-like: tighter type scale, tabular figures throughout, generous margins. It must
   read as something a real business sent, not as an app screen.

@@ -1,85 +1,142 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import type {
-  QuoteWithItems,
   PriceBookItem,
-  QuoteLineItem,
+  Quote,
   QuotePhoto,
+  QuoteRoom,
+  QuoteWithItems,
   ScopeAnalysis,
   ScopeItem,
-  QuoteRoom,
-  Category,
 } from '../../shared/types'
 import { CATEGORY_LABEL, CATEGORY_ORDER, UNIT_LABEL } from '../../shared/types'
-import { calculateTotals, lineTotalCents, formatCents, parsePriceToCents } from '../../shared/pricing'
-import { api, photoUrl, ApiError } from '../lib/api'
+import { calculateTotals, formatCents, lineTotalCents } from '../../shared/pricing'
+import { autoFillQuantity, isUnfinished, lineIssues, quantityFromRooms } from '../../shared/lines'
+import { api, ApiError } from '../lib/api'
+import { draftCustom, draftFromBook, entryToAdd, toDraft, type DraftItem } from '../lib/draft'
 import { prepareImage } from '../lib/image'
+import { SaveQueue, type SaveState } from '../lib/save-queue'
+import { useTablet } from '../lib/use-tablet'
+import { DockContext } from '../components/dock'
+import { AddWorkSheet } from '../components/add-work-sheet'
+import { LineSheet } from '../components/line-sheet'
+import { JobPhotos } from '../components/photos'
+import { DetailsSheet, ManageSheet, SendSheet } from '../components/quote-sheets'
+import { RoomsSheet, RoomsSummary } from '../components/rooms'
+import { ScopeSheet } from '../components/scope-sheet'
+import { Tape, useCountUp } from '../components/tape'
+import { dismissToast, toast } from '../components/toast'
 import {
-  totalsForRooms,
-  quantityForSurface,
-  gallonsFor,
-} from '../../shared/rooms'
-import { COVERAGE_SQFT_PER_GALLON } from '../../shared/room-presets'
-import { MeasurementSummary, RoomsSheet } from '../components/rooms'
-import {
-  Button,
-  IconButton,
-  Field,
-  Sheet,
   BackIcon,
-  PlusIcon,
-  TrashIcon,
-  ShareIcon,
-  CameraIcon,
-  CheckIcon,
-  AlertIcon,
+  Button,
+  ButtonLink,
+  ChevronIcon,
   ErrorNote,
+  IconButton,
+  IconLink,
   LoadingBlock,
-  Spinner,
+  MoreIcon,
+  PlusIcon,
 } from '../components/ui'
 
-/** A line item held in local editor state. Saved as a whole list, so no server id needed. */
-type DraftItem = Omit<QuoteLineItem, 'id' | 'quoteId' | 'sortOrder'>
+/** What the server names a quote nobody has titled yet. */
+const UNTITLED = 'New job'
 
-const toDraft = (i: QuoteLineItem): DraftItem => ({
-  priceBookItemId: i.priceBookItemId,
-  name: i.name,
-  description: i.description,
-  category: i.category,
-  unitType: i.unitType,
-  quantity: i.quantity,
-  unitPriceCents: i.unitPriceCents,
-  isPriceUnconfirmed: i.isPriceUnconfirmed,
-})
+interface Edits {
+  fields: Partial<Quote>
+  items: DraftItem[]
+  rooms: QuoteRoom[]
+}
+
+type OpenSheet = 'line' | 'scope' | 'add' | 'rooms' | 'details' | 'send' | 'manage' | null
+
+const messageFrom = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+async function saveEdits(id: string, edits: Partial<Edits>) {
+  if (edits.fields && Object.keys(edits.fields).length > 0) await api.updateQuote(id, edits.fields)
+  if (edits.rooms) await api.saveRooms(id, edits.rooms)
+  if (edits.items) await api.saveItems(id, edits.items)
+}
 
 export default function QuoteEditor() {
   const { id = '' } = useParams()
+  // Keyed so that moving between quotes can never carry one job's state into another.
+  return <Editor key={id} id={id} />
+}
+
+function Editor({ id }: { id: string }) {
   const navigate = useNavigate()
 
   const [quote, setQuote] = useState<QuoteWithItems | null>(null)
   const [priceBook, setPriceBook] = useState<PriceBookItem[]>([])
   const [items, setItems] = useState<DraftItem[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [sheetOpen, setSheetOpen] = useState(false)
   const [photos, setPhotos] = useState<QuotePhoto[]>([])
-  const [uploading, setUploading] = useState(0)
-  const [analysis, setAnalysis] = useState<ScopeAnalysis | null>(null)
-  const [analyzing, setAnalyzing] = useState(false)
   const [rooms, setRooms] = useState<QuoteRoom[]>([])
-  const [roomsOpen, setRoomsOpen] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(0)
+  const [reading, setReading] = useState(false)
+  const [analysis, setAnalysis] = useState<ScopeAnalysis | null>(null)
+  const [sheet, setSheet] = useState<OpenSheet>(null)
+
+  // On a tablet, sheets open in a panel beside the quote. See DockContext.
+  const tablet = useTablet()
+  const [dock, setDock] = useState<HTMLElement | null>(null)
+
+  // The line being settled, and the run through every unfinished one if that is under way.
+  const [lineKey, setLineKey] = useState<string | null>(null)
+  const [run, setRun] = useState<{ current: number; total: number } | null>(null)
+  // Lines keep their tape on the list while a sheet covers it, then shed it together.
+  const [taped, setTaped] = useState<string[] | null>(null)
+  const [peelOrder, setPeelOrder] = useState<string[]>([])
+
+  // --- Saving ---------------------------------------------------------------
+  // The painter is mid-conversation with a customer; a Save button is one more thing to
+  // forget. Every edit goes through one queue, which keeps failed work and retries it.
+  const [saveState, setSaveState] = useState<SaveState>('saved')
+  const [queue] = useState(
+    () =>
+      new SaveQueue<Edits>({
+        save: (edits) => saveEdits(id, edits),
+        onState: setSaveState,
+        merge: (older, newer) => ({
+          ...older,
+          ...newer,
+          fields: { ...older.fields, ...newer.fields },
+        }),
+      }),
+  )
+
+  useEffect(() => {
+    const flush = () => void queue.flush()
+    const onHide = () => document.hidden && flush()
+    window.addEventListener('online', flush)
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('online', flush)
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onHide)
+      // Leaving with no signal must not drop the last edit, so it goes out when signal returns.
+      void queue.flush().then((ok) => {
+        if (!ok) window.addEventListener('online', flush, { once: true })
+      })
+      dismissToast()
+    }
+  }, [queue])
 
   const load = useCallback(async () => {
-    setError(null)
+    setLoadError(null)
     try {
-      const [q, pb] = await Promise.all([api.getQuote(id), api.getPriceBook()])
+      const [q, book] = await Promise.all([api.getQuote(id), api.getPriceBook()])
       setQuote(q)
       setItems(q.lineItems.map(toDraft))
       setPhotos(q.photos)
       setRooms(q.rooms)
-      setPriceBook(pb)
+      setPriceBook(book)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not open this quote.')
+      setLoadError(messageFrom(e, 'Could not open this quote.'))
     }
   }, [id])
 
@@ -87,55 +144,22 @@ export default function QuoteEditor() {
     void load()
   }, [load])
 
-  // --- Debounced autosave of the line item list -----------------------------
-  // The painter is mid-conversation with a customer; an explicit Save button is one
-  // more thing to forget. Saving trails edits by 700ms instead.
-  const saveTimer = useRef<number | undefined>(undefined)
-  const dirty = useRef(false)
+  const patchQuote = (patch: Partial<Quote>) => {
+    setQuote((q) => (q ? { ...q, ...patch } : q))
+    queue.queue({ fields: patch })
+  }
+  const updateItems = (next: DraftItem[]) => {
+    // An undo restores the whole list, so it must not outlive the edit it belongs to.
+    dismissToast()
+    setItems(next)
+    queue.queue({ items: next })
+  }
+  const updateRooms = (next: QuoteRoom[]) => {
+    setRooms(next)
+    queue.queue({ rooms: next })
+  }
 
-  const scheduleSave = useCallback(
-    (next: DraftItem[]) => {
-      dirty.current = true
-      window.clearTimeout(saveTimer.current)
-      saveTimer.current = window.setTimeout(async () => {
-        setSaving(true)
-        try {
-          await api.saveItems(id, next)
-          dirty.current = false
-          setError(null)
-        } catch (e) {
-          setError(e instanceof ApiError ? e.message : 'Could not save.')
-        } finally {
-          setSaving(false)
-        }
-      }, 700)
-    },
-    [id],
-  )
-
-  const updateItems = useCallback(
-    (next: DraftItem[]) => {
-      setItems(next)
-      scheduleSave(next)
-    },
-    [scheduleSave],
-  )
-
-  useEffect(() => () => window.clearTimeout(saveTimer.current), [])
-
-  // --- Quote field edits ----------------------------------------------------
-  const fieldTimer = useRef<number | undefined>(undefined)
-  const patchQuote = useCallback(
-    (patch: Partial<QuoteWithItems>) => {
-      setQuote((q) => (q ? { ...q, ...patch } : q))
-      window.clearTimeout(fieldTimer.current)
-      fieldTimer.current = window.setTimeout(() => {
-        void api.updateQuote(id, patch).catch(() => setError('Could not save job details.'))
-      }, 700)
-    },
-    [id],
-  )
-
+  // --- Derived --------------------------------------------------------------
   const totals = useMemo(
     () =>
       calculateTotals({
@@ -145,45 +169,61 @@ export default function QuoteEditor() {
       }),
     [items, quote?.taxRateBps, quote?.jobMinimumCents],
   )
+  const bookEntry = (item: DraftItem) => priceBook.find((p) => p.id === item.priceBookItemId)
+  const fillable = items.filter((item) => {
+    const quantity = autoFillQuantity(bookEntry(item), rooms)
+    return quantity !== null && quantity !== item.quantity
+  }).length
 
-  function addFromPriceBook(entry: PriceBookItem) {
-    updateItems([
-      ...items,
-      {
-        priceBookItemId: entry.id,
-        name: entry.name,
-        description: entry.description,
-        category: entry.category,
-        unitType: entry.unitType,
-        quantity: 1,
-        unitPriceCents: entry.unitPriceCents,
-        // A seeded default is a suggestion, not the painter's price, until confirmed.
-        isPriceUnconfirmed: entry.isDefault,
-      },
-    ])
+  const openTape = items.filter(isUnfinished).map((i) => i.key)
+  const shownTape = taped ?? openTape
+  const line = items.find((i) => i.key === lineKey) ?? null
+
+  // --- Settling lines -------------------------------------------------------
+  function openLine(key: string, nextRun: typeof run) {
+    // Beside the quote there is nothing to hide, so each piece peels as it is settled.
+    setTaped(tablet ? null : openTape)
+    setPeelOrder([])
+    setLineKey(key)
+    setRun(nextRun)
+    setSheet('line')
   }
 
-  function setQuantity(index: number, raw: string) {
-    const value = Number.parseFloat(raw)
-    const next = [...items]
-    next[index] = { ...next[index], quantity: Number.isFinite(value) ? value : 0 }
-    updateItems(next)
+  function closeLine() {
+    setSheet(null)
+    setRun(null)
+    if (tablet) return
+    // Once the sheet is out of the way, so the tape can be seen coming off.
+    window.setTimeout(() => {
+      setPeelOrder(taped ?? [])
+      setTaped(null)
+    }, 240)
+  }
+
+  function lineDone() {
+    const left = items.filter((i) => i.key !== lineKey && isUnfinished(i))
+    if (!run || left.length === 0) return closeLine()
+    setLineKey(left[0].key)
+    // Counted from what is left, so it stays right if lines changed along the way.
+    setRun({ current: run.current + 1, total: run.current + left.length })
   }
 
   /**
-   * Editing a price is how the price book fills itself in. The edit confirms the line
-   * and writes the number back to the book, so the painter is never asked again.
+   * Confirming a price is how the price book fills itself in: the number is written back,
+   * so the painter is never asked again.
    */
-  function setPrice(index: number, raw: string) {
-    const cents = parsePriceToCents(raw)
-    const item = items[index]
-    const next = [...items]
-    next[index] = { ...item, unitPriceCents: cents, isPriceUnconfirmed: false }
-    updateItems(next)
-
-    if (item.isPriceUnconfirmed && item.priceBookItemId) {
-      void api
-        .confirmPrice(item.priceBookItemId, cents)
+  function settleLine(change: { quantity: number; unitPriceCents: number; priceConfirmed: boolean }) {
+    if (!line) return
+    updateItems(
+      items.map((i) =>
+        i.key === line.key
+          ? { ...i, quantity: change.quantity, unitPriceCents: change.unitPriceCents, isPriceUnconfirmed: false }
+          : i,
+      ),
+    )
+    if (change.priceConfirmed && line.priceBookItemId) {
+      api
+        .confirmPrice(line.priceBookItemId, change.unitPriceCents)
         .then(setPriceBook)
         .catch(() => {
           /* The line is still correct; the book just keeps its default for now. */
@@ -191,671 +231,511 @@ export default function QuoteEditor() {
     }
   }
 
-  async function addPhotos(files: FileList | null) {
-    if (!files || files.length === 0) return
-    const chosen = Array.from(files)
-    setUploading((n) => n + chosen.length)
+  function removeLine() {
+    if (!line) return
+    const before = items
+    const rest = items.filter((i) => i.key !== line.key)
+    updateItems(rest)
+    // Removing a line is one way of dealing with it, so a run carries on to the next.
+    const next = run && rest.find(isUnfinished)
+    if (run && next) {
+      setLineKey(next.key)
+      setRun({ current: run.current, total: run.current - 1 + rest.filter(isUnfinished).length })
+    } else closeLine()
+    toast(`${line.name} removed`, { label: 'Undo', run: () => updateItems(before) })
+  }
 
+  // --- Photos and the AI ----------------------------------------------------
+  async function addPhotos(files: File[]) {
+    if (files.length === 0) return
+    setError(null)
+    setUploading((n) => n + files.length)
     // Sequential rather than parallel: a phone on a weak connection handles one upload
     // far better than five, and the strip fills in visibly as each lands.
-    for (const file of chosen) {
+    for (const file of files) {
       try {
         const prepared = await prepareImage(file)
         const photo = await api.uploadPhoto(id, prepared.blob, prepared.width, prepared.height)
         setPhotos((current) => [...current, photo])
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Could not add that photo.')
+        setError(messageFrom(e, 'Could not add that photo.'))
       } finally {
         setUploading((n) => n - 1)
       }
     }
   }
 
-  async function saveRooms(next: QuoteRoom[]) {
-    setRooms(next)
+  async function removePhoto(photoId: string) {
+    const removed = photos.find((p) => p.id === photoId)
+    setPhotos((current) => current.filter((p) => p.id !== photoId))
     try {
-      await api.saveRooms(id, next)
-    } catch {
-      setError('Could not save the measurements.')
+      await api.deletePhoto(photoId)
+    } catch (e) {
+      // Only this one goes back: another photo may have finished uploading in the meantime.
+      if (removed) setPhotos((current) => [...current, removed].sort((a, b) => a.sortOrder - b.sortOrder))
+      setError(messageFrom(e, 'Could not delete that photo.'))
     }
   }
 
-  /**
-   * Fans room measurements out across the quote.
-   *
-   * Only items whose price book entry declares a surface are touched, so counted items
-   * like doors and flat fees keep whatever the painter set. Gallons are derived from the
-   * coated area, which already has coats baked in, since coverage is quoted per coat.
-   *
-   * This overwrites quantities on surface-linked lines, which is why it is an explicit
-   * action rather than something that happens silently whenever a room changes.
-   */
-  function applyMeasurements(next: QuoteRoom[]) {
-    const totals = totalsForRooms(next)
-    const coatedSqft = totals.wallSqft + totals.ceilingSqft
-
-    updateItems(
-      items.map((item) => {
-        const entry = priceBook.find((p) => p.id === item.priceBookItemId)
-        if (!entry) return item
-
-        const bySurface = quantityForSurface(entry.surface, totals)
-        if (bySurface !== null) return { ...item, quantity: bySurface }
-
-        if (entry.unitType === 'gallon') {
-          return { ...item, quantity: gallonsFor(coatedSqft, COVERAGE_SQFT_PER_GALLON.interior) }
-        }
-        return item
-      }),
-    )
-    setRoomsOpen(false)
-  }
-
-  async function analyze() {
-    setAnalyzing(true)
+  async function findWork() {
+    setReading(true)
     setError(null)
     try {
+      // The job title is part of what the model reads, so it has to be there first.
+      await queue.flush()
       setAnalysis(await api.analyzeQuote(id))
+      setSheet('scope')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The AI could not read this job.')
+      setError(messageFrom(e, 'The photos could not be read. Try again, or add the work by hand.'))
     } finally {
-      setAnalyzing(false)
+      setReading(false)
     }
   }
 
   /**
-   * Turns accepted suggestions into line items.
-   *
-   * Quantity is always 1 and never inferred. The model is not permitted to estimate area,
-   * so every accepted item lands needing a quantity the contractor sets. The price comes
-   * from their price book and keeps its unconfirmed flag if it is still a seeded default.
+   * Turns accepted suggestions into lines. No quantity is ever inferred: the model may not
+   * estimate area, so areas and lengths arrive empty and taped for the painter to set.
    */
-  /**
-   * Whether a suggestion would actually become a new line. Shared with the sheet so the
-   * button never promises to add items that dedupe will drop.
-   */
-  function willAdd(suggestion: ScopeItem): boolean {
-    const entry = priceBook.find((p) => p.name === suggestion.priceBookName)
-    if (!entry) return false
-    return !items.some((item) => item.priceBookItemId === entry.id)
-  }
-
-  function acceptSuggestions(accepted: ScopeItem[]) {
-    // Skip anything already on the quote. Re-running the analysis after adding work is
-    // normal, and silently doubling a line the painter already has is worse than
-    // omitting it: an inflated total reaches the customer without anyone noticing.
-    const present = new Set(items.map((item) => item.priceBookItemId).filter(Boolean))
-
-    const added = accepted
-      .map((suggestion) => {
-        const entry = priceBook.find((p) => p.name === suggestion.priceBookName)
-        if (!entry || present.has(entry.id)) return null
-        return {
-          priceBookItemId: entry.id,
-          name: entry.name,
-          description: suggestion.label,
-          category: entry.category,
-          unitType: entry.unitType,
-          quantity: 1,
-          unitPriceCents: entry.unitPriceCents,
-          isPriceUnconfirmed: entry.isDefault,
-        }
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-
-    if (added.length > 0) updateItems([...items, ...added])
-    setAnalysis(null)
-  }
-
-  async function removePhoto(photoId: string) {
-    setPhotos((current) => current.filter((p) => p.id !== photoId))
-    await api.deletePhoto(photoId).catch(() => setError('Could not remove that photo.'))
-  }
-
-  function removeItem(index: number) {
-    updateItems(items.filter((_, i) => i !== index))
-  }
-
-  async function share() {
-    if (!quote) return
-    const url = `${window.location.origin}/q/${quote.publicToken}`
-    const title = `${quote.title}: ${quote.quoteNumber}`
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url })
-        return
-      } catch {
-        /* The painter dismissed the share sheet. Not an error. */
-        return
-      }
+  function acceptFindings(accepted: ScopeItem[]) {
+    const next = [...items]
+    for (const suggestion of accepted) {
+      const entry = entryToAdd(suggestion, priceBook, next)
+      if (entry) next.push(draftFromBook(entry, suggestion.label))
     }
+    const added = next.length - items.length
+    setSheet(null)
+    if (added === 0) return
+    updateItems(next)
+    toast(`${plural(added, 'line')} added`, { label: 'Undo', run: () => updateItems(items) })
+  }
+
+  /**
+   * Fans room sizes out across the quote. It overwrites quantities, so it is an explicit
+   * button with an undo rather than something that happens whenever a room changes.
+   */
+  function fillFromRooms() {
+    const before = items
+    updateItems(items.map((item) => ({ ...item, quantity: autoFillQuantity(bookEntry(item), rooms) ?? item.quantity })))
+    setSheet(null)
+    toast(`${plural(fillable, 'line')} filled in`, { label: 'Undo', run: () => updateItems(before) })
+  }
+
+  // --- Sending --------------------------------------------------------------
+  function openSend() {
+    // Saved before the sheet offers a link, so a customer can never open older numbers.
+    void queue.flush()
+    setSheet('send')
+  }
+
+  function markSent(message: string) {
+    if (quote?.status === 'draft') patchQuote({ status: 'sent' })
+    setSheet(null)
+    toast(message)
+  }
+
+  async function deleteQuote() {
     try {
-      await navigator.clipboard.writeText(url)
-      setError(null)
-      window.alert('Quote link copied.')
-    } catch {
-      window.prompt('Copy this quote link:', url)
+      await api.deleteQuote(id)
+      queue.discard()
+      navigate('/', { replace: true })
+      toast('Quote deleted')
+    } catch (e) {
+      setSheet(null)
+      setError(messageFrom(e, 'Could not delete this quote.'))
     }
   }
 
-  async function remove() {
-    if (!window.confirm('Delete this quote? This cannot be undone.')) return
-    await api.deleteQuote(id).catch(() => undefined)
-    navigate('/')
-  }
-
-  if (!quote && !error) return <LoadingBlock label="Opening quote" />
-  if (!quote)
+  if (loadError)
     return (
-      <div className="min-h-dvh bg-canvas pt-safe">
-        <ErrorNote message={error ?? 'Not found'} onRetry={() => void load()} />
-        <div className="px-4">
-          <Link to="/">
-            <Button variant="secondary">Back to quotes</Button>
-          </Link>
+      <main className="pt-safe mx-auto min-h-dvh max-w-xl">
+        <ErrorNote message={loadError} onRetry={() => void load()} />
+        <div className="px-5">
+          <ButtonLink to="/">Back to quotes</ButtonLink>
         </div>
-      </div>
+      </main>
     )
+  if (!quote) return <LoadingBlock label="Opening quote" />
 
-  const grouped = CATEGORY_ORDER.map((category) => ({
-    category,
-    entries: items
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => item.category === category),
-  })).filter((g) => g.entries.length > 0)
+  const customer = [quote.customerName, quote.jobAddress].filter(Boolean).join(', ')
+  const canRead = photos.length > 0 || (quote.title.trim() !== '' && quote.title !== UNTITLED)
 
-  return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <header className="pt-safe sticky top-0 z-20 border-b border-canvas-soft bg-canvas">
-        <div className="flex items-center gap-1 px-2 py-2">
-          <Link to="/" aria-label="Back to quotes">
-            <IconButton label="Back to quotes">
-              <BackIcon />
-            </IconButton>
-          </Link>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-body">{quote.quoteNumber}</p>
-          </div>
-          {saving && <Spinner className="mr-2 h-4 w-4 text-body" />}
-          <IconButton label="Delete quote" onClick={remove}>
-            <TrashIcon className="h-5 w-5" />
-          </IconButton>
-        </div>
-      </header>
-
-      {error && <ErrorNote message={error} onRetry={() => void load()} />}
-
-      <section className="space-y-4 px-4 py-5">
-        <Field
-          label="Job"
-          value={quote.title}
-          onChange={(v) => patchQuote({ title: v })}
-          placeholder="Bathroom repaint"
-        />
-        <Field
-          label="Customer"
-          value={quote.customerName ?? ''}
-          onChange={(v) => patchQuote({ customerName: v })}
-          placeholder="Name"
-        />
-        <Field
-          label="Address"
-          value={quote.jobAddress ?? ''}
-          onChange={(v) => patchQuote({ jobAddress: v })}
-          placeholder="Street, city"
-        />
-      </section>
-
-      <PhotoStrip
+  const photosAndRooms = (
+    <>
+      <JobPhotos
         photos={photos}
         uploading={uploading}
-        onAdd={addPhotos}
-        onRemove={removePhoto}
+        reading={reading}
+        compact={tablet && sheet !== null}
+        onAdd={(files) => void addPhotos(files)}
+        onRemove={(photoId) => void removePhoto(photoId)}
       />
+      {!(tablet && sheet !== null) && (
+        <div className="mt-5 space-y-5">
+          {canRead && (
+            <div className="px-5">
+              <Button
+                size={items.length === 0 ? 'lg' : 'md'}
+                variant={items.length === 0 ? 'primary' : 'secondary'}
+                className="w-full"
+                onClick={() => void findWork()}
+                busy={reading}
+                disabled={uploading > 0}
+              >
+                {reading ? 'Reading the job' : items.length === 0 ? 'Find the work' : 'Check for missed prep'}
+              </Button>
+            </div>
+          )}
+          <RoomsSummary rooms={rooms} onOpen={() => setSheet('rooms')} />
+        </div>
+      )}
+    </>
+  )
 
-      <MeasurementSummary rooms={rooms} onOpen={() => setRoomsOpen(true)} />
+  return (
+    <DockContext value={tablet ? dock : null}>
+      <div className="tab:grid tab:grid-cols-[minmax(0,1fr)_22.5rem] xl:grid-cols-[minmax(0,1fr)_27rem]">
+        <div className="flex min-h-dvh min-w-0 flex-col">
+          <header className="pt-safe sticky top-0 z-20 bg-canvas">
+            <div className="mx-auto flex w-full max-w-4xl items-center px-1.5 py-1 tab:px-3">
+              <IconLink to="/" label="Back to quotes">
+                <BackIcon className="h-7 w-7" />
+              </IconLink>
+              <SaveNote state={saveState} />
+              <IconButton label="Status and delete" onClick={() => setSheet('manage')}>
+                <MoreIcon className="h-7 w-7" />
+              </IconButton>
+            </div>
+          </header>
 
-      <div className="px-4 pb-5">
-        <Button
-          variant="secondary"
-          className="w-full"
-          onClick={analyze}
-          busy={analyzing}
-          disabled={photos.length === 0 && !quote.title.trim()}
-        >
-          {analyzing ? 'Reading the job' : 'Find the work'}
-        </Button>
-        <p className="mt-2 text-sm text-body">
-          Checks the photos for prep that is easy to miss. You confirm everything before it
-          reaches the quote.
-        </p>
-      </div>
+          <main className="mx-auto w-full max-w-4xl flex-1 pb-12 tab:px-3">
+            <div className="px-5 pb-4 tab:pb-6">
+              <TitleField value={quote.title} onChange={(title) => patchQuote({ title })} />
+              <button
+                type="button"
+                onClick={() => setSheet('details')}
+                className="-mx-2 mt-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-[4px] px-2 text-left text-[1.0625rem] active:bg-plaster"
+              >
+                <span className={customer ? '' : 'font-semibold underline underline-offset-4'}>
+                  {customer || 'Add the customer'}
+                </span>
+                {customer && <ChevronIcon className="h-5 w-5 shrink-0" />}
+              </button>
+              {(quote.status === 'sent' || quote.status === 'accepted') && (
+                <p className="mt-2 text-base font-medium">
+                  {openTape.length > 0
+                    ? 'Your customer has this link. It says you’re updating the quote until every line is finished.'
+                    : 'Your customer has this link. Changes show up there right away.'}
+                </p>
+              )}
+            </div>
 
-      <section>
-        <div className="flex items-baseline justify-between px-4 pt-2 pb-3">
-          <h2 className="text-xl font-bold">Work</h2>
+            {saveState === 'error' && (
+              <ErrorNote
+                message="Your changes aren’t saved yet. Keep this page open."
+                onRetry={() => void queue.flush()}
+              />
+            )}
+            {error && <ErrorNote message={error} />}
+
+            {!tablet && photosAndRooms}
+
+            <section aria-label="Work" className="pt-6 tab:pt-0">
+              {items.length === 0 && (
+                <div className="px-5 pb-4">
+                  <h2 className="sign text-[1.5625rem]">No work on this quote yet</h2>
+                  <p className="mt-1.5 max-w-md text-[1.0625rem] text-body">
+                    Let the photos suggest it, or add it yourself from your price book.
+                  </p>
+                </div>
+              )}
+
+              {CATEGORY_ORDER.map((category) => {
+                const lines = items.filter((i) => i.category === category)
+                if (lines.length === 0) return null
+                const subtotal = lines.reduce((sum, i) => sum + lineTotalCents(i), 0)
+                return (
+                  <div key={category} className="mb-6">
+                    <h2 className="flex items-baseline justify-between px-5 pb-2 text-[1.1875rem] font-bold">
+                      {CATEGORY_LABEL[category]}
+                      <span className="tabular">{formatCents(subtotal)}</span>
+                    </h2>
+                    <ul>
+                      {lines.map((item) => (
+                        <LineRow
+                          key={item.key}
+                          item={item}
+                          taped={shownTape.includes(item.key)}
+                          peelDelayMs={Math.max(0, peelOrder.indexOf(item.key)) * 150}
+                          current={tablet && sheet === 'line' && item.key === lineKey}
+                          onOpen={() => openLine(item.key, null)}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })}
+
+              <div className="px-5">
+                <Button variant="secondary" className="w-full" onClick={() => setSheet('add')}>
+                  <PlusIcon className="h-5 w-5" />
+                  Add work
+                </Button>
+              </div>
+            </section>
+          </main>
+
           {items.length > 0 && (
-            <span className="text-sm text-body">
-              {items.length} {items.length === 1 ? 'item' : 'items'}
-            </span>
+            <TotalBar
+              totalCents={totals.totalCents}
+              detail={
+                totals.minimumAdjustmentCents > 0
+                  ? totals.taxCents > 0
+                    ? 'Your job minimum, with tax'
+                    : 'Your job minimum'
+                  : totals.taxCents > 0
+                    ? 'Total with tax'
+                    : 'Total'
+              }
+              unfinished={shownTape.length}
+              peelDelayMs={!tablet && taped === null ? peelOrder.length * 150 + 200 : 0}
+              onFinish={() => openLine(openTape[0], { current: 1, total: openTape.length })}
+              onSend={openSend}
+            />
           )}
         </div>
 
-        {items.length === 0 && (
-          <p className="px-4 pb-4 text-base text-body">
-            Nothing added yet. Pull items from your price book and set the quantities.
-          </p>
+        {tablet && (
+          <aside
+            aria-label="Photos and tools"
+            className="pt-safe sticky top-0 flex h-dvh flex-col overflow-hidden border-l border-line"
+          >
+            <div className={sheet === null ? 'min-h-0 flex-1 overflow-y-auto pb-8' : 'shrink-0'}>
+              {photosAndRooms}
+            </div>
+            <div ref={setDock} className={sheet === null ? 'hidden' : 'flex min-h-0 flex-1 flex-col'} />
+          </aside>
         )}
+      </div>
 
-        {grouped.map(({ category, entries }) => (
-          <div key={category}>
-            <h3 className="bg-canvas-softer px-4 py-2 text-sm font-medium tracking-wide text-body">
-              {CATEGORY_LABEL[category as Category]}
-            </h3>
-            <ul className="divide-y divide-canvas-soft">
-              {entries.map(({ item, index }) => (
-                <LineRow
-                  key={`${category}-${index}`}
-                  item={item}
-                  onQuantity={(v) => setQuantity(index, v)}
-                  onPrice={(v) => setPrice(index, v)}
-                  onRemove={() => removeItem(index)}
-                />
-              ))}
-            </ul>
-          </div>
-        ))}
-
-        <div className="px-4 py-4">
-          <Button variant="secondary" className="w-full" onClick={() => setSheetOpen(true)}>
-            <PlusIcon className="h-5 w-5" />
-            Add work
-          </Button>
-        </div>
-      </section>
-
-      <footer
-        className="pb-safe sticky bottom-0 z-30 mt-auto border-t border-canvas-soft
-          bg-canvas px-4 pt-3"
-      >
-        {totals.hasUnconfirmedPrices && (
-          <p className="mb-2 text-sm text-body">
-            Some prices are still our suggestions. Tap each one to set yours.
-          </p>
-        )}
-        <div className="mb-3 flex items-baseline justify-between">
-          <span className="text-base text-body">
-            {totals.taxCents > 0 ? 'Total incl. tax' : 'Total'}
-          </span>
-          <span className="tabular text-3xl font-bold">{formatCents(totals.totalCents)}</span>
-        </div>
-        <Button size="lg" className="w-full" onClick={share} disabled={items.length === 0}>
-          <ShareIcon className="h-5 w-5" />
-          Preview and send
-        </Button>
-      </footer>
-
-      <RoomsSheet
-        open={roomsOpen}
-        rooms={rooms}
-        onClose={() => setRoomsOpen(false)}
-        onChange={saveRooms}
-        onApply={applyMeasurements}
+      <LineSheet
+        item={line}
+        open={sheet === 'line'}
+        roomQuantity={line ? quantityFromRooms(bookEntry(line), rooms) : null}
+        position={run}
+        onClose={closeLine}
+        onSettle={settleLine}
+        onDone={lineDone}
+        onRemove={removeLine}
       />
-
       <ScopeSheet
         analysis={analysis}
-        onClose={() => setAnalysis(null)}
-        onAccept={acceptSuggestions}
-        willAdd={willAdd}
-      />
-
-      <PriceBookSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        open={sheet === 'scope'}
         priceBook={priceBook}
-        onPick={addFromPriceBook}
+        items={items}
+        onClose={() => setSheet(null)}
+        onAccept={acceptFindings}
       />
-    </div>
-  )
-}
-
-/* --------------------------------------------------------------------------- */
-
-function PhotoStrip({
-  photos,
-  uploading,
-  onAdd,
-  onRemove,
-}: {
-  photos: QuotePhoto[]
-  uploading: number
-  onAdd: (files: FileList | null) => void
-  onRemove: (id: string) => void
-}) {
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  return (
-    <section className="border-t border-canvas-soft py-5">
-      <div className="flex items-baseline justify-between px-4 pb-3">
-        <h2 className="text-xl font-bold">Photos</h2>
-        {photos.length > 0 && (
-          <span className="text-sm text-body">
-            {photos.length} {photos.length === 1 ? 'photo' : 'photos'}
-          </span>
-        )}
-      </div>
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        /* Opens the rear camera directly on a phone instead of the file browser.
-           Desktop browsers ignore it and show a normal picker, which is what we want. */
-        capture="environment"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          onAdd(e.target.files)
-          // Reset so choosing the same file twice still fires a change event.
-          e.target.value = ''
+      <AddWorkSheet
+        open={sheet === 'add'}
+        priceBook={priceBook}
+        items={items}
+        onClose={() => setSheet(null)}
+        onPick={(entry) => updateItems([...items, draftFromBook(entry)])}
+        onCustom={(name) => updateItems([...items, draftCustom(name)])}
+      />
+      <RoomsSheet
+        open={sheet === 'rooms'}
+        rooms={rooms}
+        fillable={fillable}
+        onClose={() => setSheet(null)}
+        onChange={updateRooms}
+        onApply={fillFromRooms}
+      />
+      <DetailsSheet open={sheet === 'details'} quote={quote} onClose={() => setSheet(null)} onPatch={patchQuote} />
+      <SendSheet
+        open={sheet === 'send'}
+        quote={quote}
+        totalCents={totals.totalCents}
+        saveFailed={saveState === 'error'}
+        onRetrySave={() => void queue.flush()}
+        onClose={() => setSheet(null)}
+        onSent={markSent}
+      />
+      <ManageSheet
+        open={sheet === 'manage'}
+        quote={quote}
+        onClose={() => setSheet(null)}
+        onStatus={(status) => {
+          patchQuote({ status })
+          setSheet(null)
         }}
+        onDelete={() => void deleteQuote()}
       />
-
-      <div className="flex gap-3 overflow-x-auto px-4 pb-1">
-        {photos.map((photo) => (
-          <div key={photo.id} className="relative shrink-0">
-            <img
-              src={photoUrl(photo.id)}
-              alt="Job photo"
-              loading="lazy"
-              className="h-28 w-28 rounded-[var(--radius-lg)] bg-canvas-soft object-cover"
-            />
-            <button
-              type="button"
-              aria-label="Remove photo"
-              onClick={() => onRemove(photo.id)}
-              className="absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center
-                rounded-[var(--radius-pill)] border-2 border-canvas bg-ink text-on-dark"
-            >
-              <TrashIcon className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
-
-        {Array.from({ length: uploading }, (_, i) => (
-          <div
-            key={`pending-${i}`}
-            className="flex h-28 w-28 shrink-0 items-center justify-center
-              rounded-[var(--radius-lg)] bg-canvas-soft"
-          >
-            <Spinner className="h-5 w-5 text-body" />
-          </div>
-        ))}
-
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="flex h-28 w-28 shrink-0 flex-col items-center justify-center gap-1.5
-            rounded-[var(--radius-lg)] border-2 border-dashed border-mute text-body
-            active:bg-canvas-soft"
-        >
-          <CameraIcon className="h-7 w-7" />
-          <span className="text-sm font-medium">Add</span>
-        </button>
-      </div>
-    </section>
+    </DockContext>
   )
 }
 
 /* --------------------------------------------------------------------------- */
 
-const CONFIDENCE_NOTE: Record<ScopeItem['confidence'], string> = {
-  high: 'Clearly visible',
-  medium: 'Probable, worth checking',
-  low: 'Possible, worth checking',
+const SAVE_TEXT: Record<SaveState, string> = {
+  saved: 'Saved',
+  pending: 'Saving',
+  saving: 'Saving',
+  error: 'Not saved',
 }
 
-function ScopeSheet({
-  analysis,
-  onClose,
-  onAccept,
-  willAdd,
-}: {
-  analysis: ScopeAnalysis | null
-  onClose: () => void
-  onAccept: (accepted: ScopeItem[]) => void
-  willAdd: (item: ScopeItem) => boolean
-}) {
-  const all = useMemo(
-    () => (analysis ? [...analysis.surfaces, ...analysis.conditions] : []),
-    [analysis],
+function SaveNote({ state }: { state: SaveState }) {
+  return (
+    <span
+      className={`ml-auto pr-1 text-[0.9375rem] font-semibold ${state === 'error' ? 'text-alert' : ''}`}
+    >
+      {SAVE_TEXT[state]}
+    </span>
   )
+}
 
-  // Only high confidence starts selected. Anything the model is unsure about must be a
-  // deliberate tap, so nothing uncertain reaches a customer's quote by default.
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  useEffect(() => {
-    setSelected(new Set(all.map((item, i) => (item.confidence === 'high' ? i : -1)).filter((i) => i >= 0)))
-  }, [all])
+/** The job title, edited where it stands. It grows with its text instead of scrolling. */
+function TitleField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
 
-  if (!analysis) return null
-
-  const toggle = (index: number) =>
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(index)) next.delete(index)
-      else next.add(index)
-      return next
-    })
-
-  const usable = all.filter((item, i) => selected.has(i) && willAdd(item))
-  const surfaceCount = analysis.surfaces.length
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const fit = () => {
+      el.style.height = '0'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    // The line breaks move when the web font arrives and when the phone is turned.
+    void document.fonts.ready.then(fit)
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [value])
 
   return (
-    <Sheet open onClose={onClose} title="What we found">
-      {analysis.demo && (
-        <p className="border-b border-canvas-soft bg-canvas-softer px-4 py-2.5 text-sm text-body">
-          Demo mode. This is a sample result, not a reading of your photos.
-        </p>
-      )}
-
-      {all.length === 0 && (
-        <p className="px-4 py-6 text-base text-body">
-          Nothing could be identified from what was provided. Add a clearer photo or
-          describe the job, then try again.
-        </p>
-      )}
-
-      {all.map((item, index) => {
-        const checked = selected.has(index)
-        const mappable = willAdd(item)
-        const alreadyOnQuote = Boolean(item.priceBookName) && !mappable
-        return (
-          <button
-            key={index}
-            type="button"
-            onClick={() => mappable && toggle(index)}
-            disabled={!mappable}
-            className={`flex w-full items-start gap-3 border-b border-canvas-soft px-4 py-3.5
-              text-left ${mappable ? 'active:bg-canvas-soft' : 'opacity-60'}`}
-          >
-            <span
-              aria-hidden="true"
-              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px]
-                border-2 ${checked ? 'border-ink bg-ink text-on-dark' : 'border-mute'}`}
-            >
-              {checked && <CheckIcon className="h-4 w-4" />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-medium">{item.label}</span>
-              <span className="mt-0.5 block text-sm text-body">{item.reason}</span>
-              <span className="mt-1 block text-sm text-body">
-                {index < surfaceCount ? 'Surface' : 'Prep'} ·{' '}
-                {CONFIDENCE_NOTE[item.confidence]}
-                {alreadyOnQuote && ' · already on this quote'}
-                {!mappable && !alreadyOnQuote && ' · no matching price book item'}
-              </span>
-            </span>
-          </button>
-        )
-      })}
-
-      {analysis.uncertainties.length > 0 && (
-        <div className="px-4 py-4">
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-body">
-            <AlertIcon className="h-4 w-4" />
-            Could not be determined
-          </h3>
-          <ul className="space-y-2">
-            {analysis.uncertainties.map((note, i) => (
-              <li key={i} className="text-sm text-body">
-                {note}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="pb-safe sticky bottom-0 border-t border-canvas-soft bg-canvas px-4 py-3">
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={() => onAccept(all.filter((_, i) => selected.has(i)))}
-          disabled={usable.length === 0}
-        >
-          {usable.length === 0
-            ? 'Nothing new to add'
-            : `Add ${usable.length} ${usable.length === 1 ? 'item' : 'items'}`}
-        </Button>
-        <p className="mt-2 text-sm text-body">
-          You set the quantities. Nothing here is measured from a photo.
-        </p>
-      </div>
-    </Sheet>
+    <textarea
+      ref={ref}
+      rows={1}
+      aria-label="Job title"
+      placeholder="Name this job"
+      value={value === UNTITLED ? '' : value}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onBlur={() => value.trim() === '' && onChange(UNTITLED)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      className="sign -mx-2 block w-[calc(100%+1rem)] resize-none overflow-hidden rounded-[4px] bg-transparent px-2 py-1 text-[2rem] placeholder:text-mute focus:bg-plaster focus:outline-none tab:text-[2.5rem]"
+    />
   )
 }
-
-/* --------------------------------------------------------------------------- */
 
 function LineRow({
   item,
-  onQuantity,
-  onPrice,
-  onRemove,
+  taped,
+  peelDelayMs,
+  current,
+  onOpen,
 }: {
   item: DraftItem
-  onQuantity: (v: string) => void
-  onPrice: (v: string) => void
-  onRemove: () => void
+  taped: boolean
+  peelDelayMs: number
+  /** Being settled in the panel beside the list. */
+  current: boolean
+  onOpen: () => void
 }) {
-  const [priceText, setPriceText] = useState(() => (item.unitPriceCents / 100).toFixed(2))
+  const ref = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (current) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [current])
+
+  const issues = lineIssues(item)
   const unit = UNIT_LABEL[item.unitType]
+  const rate = formatCents(item.unitPriceCents)
+  const amount = issues.quantity ? 'How much?' : issues.price && item.unitPriceCents === 0 ? 'Set price' : formatCents(lineTotalCents(item))
+  const detail = issues.quantity
+    ? `${rate} per ${unit || 'job'}`
+    : item.unitType === 'flat'
+      ? item.description
+      : `${item.quantity.toLocaleString('en-US')} ${unit} at ${rate}`
 
   return (
-    <li className="px-4 py-3">
-      <div className="mb-2 flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-medium">{item.name}</p>
-          {item.description && <p className="mt-0.5 text-sm text-body">{item.description}</p>}
-        </div>
-        <span className="tabular shrink-0 text-base font-medium">
-          {formatCents(lineTotalCents(item))}
+    <li ref={ref} className="scroll-mt-20 scroll-mb-44 border-t border-line">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-current={current || undefined}
+        className={`flex w-full items-center gap-3 px-5 py-3 text-left transition-colors active:bg-plaster ${
+          current ? 'bg-plaster' : ''
+        }`}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.0625rem] font-semibold">{item.name}</span>
+          {detail && <span className="tabular mt-0.5 block text-[0.9375rem] text-body">{detail}</span>}
         </span>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <label className="sr-only" htmlFor={`qty-${item.name}`}>
-          Quantity for {item.name}
-        </label>
-        <input
-          id={`qty-${item.name}`}
-          inputMode="decimal"
-          defaultValue={String(item.quantity)}
-          onChange={(e) => onQuantity(e.target.value)}
-          className="tabular w-20 rounded-[var(--radius-md)] bg-canvas-soft px-3 py-2.5
-            text-base border-2 border-transparent focus:border-ink focus:bg-canvas focus:outline-none"
-        />
-        {unit && <span className="w-12 text-sm text-body">{unit}</span>}
-
-        <span className="text-body">×</span>
-
-        <div className="relative flex-1">
-          <span className="absolute top-1/2 left-3 -translate-y-1/2 text-body">$</span>
-          <input
-            aria-label={`Unit price for ${item.name}`}
-            inputMode="decimal"
-            value={priceText}
-            onChange={(e) => setPriceText(e.target.value)}
-            onBlur={() => onPrice(priceText)}
-            className={`tabular w-full rounded-[var(--radius-md)] bg-canvas-soft py-2.5 pr-3 pl-7
-              text-base border-2 focus:border-ink focus:bg-canvas focus:outline-none
-              ${item.isPriceUnconfirmed ? 'border-dashed border-mute' : 'border-transparent'}`}
-          />
-        </div>
-
-        <IconButton label={`Remove ${item.name}`} onClick={onRemove}>
-          <TrashIcon className="h-5 w-5 text-body" />
-        </IconButton>
-      </div>
-
-      {item.isPriceUnconfirmed && (
-        <p className="mt-1.5 text-sm text-body">Our suggestion: tap to set your price</p>
-      )}
+        <span className="tabular relative -mr-2.5 flex min-h-10 min-w-26 shrink-0 items-center justify-end px-2.5 text-[1.1875rem] font-bold">
+          {amount}
+          <Tape on={taped} delayMs={peelDelayMs} durationMs={380}>
+            <span className="ml-auto px-2.5">{amount}</span>
+          </Tape>
+        </span>
+        {taped && <span className="sr-only">Not finished</span>}
+      </button>
     </li>
   )
 }
 
-/* --------------------------------------------------------------------------- */
-
-function PriceBookSheet({
-  open,
-  onClose,
-  priceBook,
-  onPick,
+/**
+ * The running total and the one next step. While anything is unfinished a strip of tape
+ * runs across it and the button works through the list; when the last piece comes off, the
+ * strip goes too and the same button sends the quote.
+ */
+function TotalBar({
+  totalCents,
+  detail,
+  unfinished,
+  peelDelayMs,
+  onFinish,
+  onSend,
 }: {
-  open: boolean
-  onClose: () => void
-  priceBook: PriceBookItem[]
-  onPick: (item: PriceBookItem) => void
+  totalCents: number
+  detail: string
+  unfinished: number
+  peelDelayMs: number
+  onFinish: () => void
+  onSend: () => void
 }) {
-  const grouped = CATEGORY_ORDER.map((category) => ({
-    category,
-    entries: priceBook.filter((i) => i.category === category),
-  })).filter((g) => g.entries.length > 0)
+  const shown = useCountUp(totalCents)
+  const ready = unfinished === 0
+  // Remembered so the strip does not read "0 lines" while it peels away.
+  const [lastCount, setLastCount] = useState(unfinished)
+  if (unfinished > 0 && unfinished !== lastCount) setLastCount(unfinished)
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add work">
-      {grouped.map(({ category, entries }) => (
-        <div key={category}>
-          <h3 className="bg-canvas-softer px-4 py-2 text-sm font-medium text-body">
-            {CATEGORY_LABEL[category as Category]}
-          </h3>
-          <ul className="divide-y divide-canvas-soft">
-            {entries.map((entry) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(entry)}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-canvas-soft"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-base font-medium">{entry.name}</p>
-                    {entry.description && (
-                      <p className="mt-0.5 text-sm text-body">{entry.description}</p>
-                    )}
-                  </div>
-                  <span className="tabular shrink-0 text-right text-sm text-body">
-                    {formatCents(entry.unitPriceCents)}
-                    {UNIT_LABEL[entry.unitType] && `/${UNIT_LABEL[entry.unitType]}`}
-                  </span>
-                  <PlusIcon className="h-5 w-5 shrink-0" />
-                </button>
-              </li>
-            ))}
-          </ul>
+    <footer className="sticky bottom-0 z-10 border-t-2 border-ink bg-canvas">
+      <div className="absolute inset-x-0 -top-[18px] h-9 overflow-x-clip">
+        <div className="absolute inset-y-0 -inset-x-2 -rotate-[0.9deg] tab:-rotate-[0.5deg]">
+          <Tape on={!ready} delayMs={peelDelayMs} durationMs={620}>
+            <span className="mx-auto w-full max-w-4xl px-7 text-base font-semibold tab:px-10">
+              {plural(lastCount, 'line')} to finish
+            </span>
+          </Tape>
         </div>
-      ))}
-    </Sheet>
+      </div>
+      <div className="pb-safe mx-auto flex max-w-4xl flex-col gap-3 px-5 pt-6 tab:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <p className="flex items-baseline justify-between gap-6">
+          <span className="text-base">{detail}</span>
+          <span className="sign tabular text-[2.375rem]" aria-hidden="true">
+            {formatCents(shown)}
+          </span>
+          <span className="sr-only">{formatCents(totalCents)}</span>
+        </p>
+        <Button
+          size="lg"
+          variant={ready ? 'primary' : 'tape'}
+          className="w-full duration-500 lg:w-72"
+          onClick={ready ? onSend : onFinish}
+        >
+          {ready ? 'Send quote' : `Finish ${plural(unfinished, 'line')}`}
+        </Button>
+      </div>
+    </footer>
   )
 }

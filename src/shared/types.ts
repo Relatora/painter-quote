@@ -134,6 +134,10 @@ export const PHOTO_MAX_BYTES = 4 * 1024 * 1024
 export interface QuoteSummary extends Quote {
   totalCents: number
   itemCount: number
+  /** Lines still missing a quantity or a confirmed price. */
+  unfinishedCount: number
+  /** First job photo, so a painter can recognise the job without reading. */
+  coverPhotoId: string | null
 }
 
 /** What the public customer-facing view receives. Deliberately excludes ids and tokens. */

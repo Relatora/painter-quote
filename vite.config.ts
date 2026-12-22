@@ -25,10 +25,11 @@ export default defineConfig({
         name: 'Painter Quote',
         short_name: 'Quote',
         description: 'Photo and description to a professional painting quote in under a minute.',
-        theme_color: '#000000',
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
-        orientation: 'portrait',
+        // Free to turn: a tablet on a kitchen counter is usually on its side.
+        orientation: 'any',
         start_url: '/',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -37,6 +38,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The lettering is part of the app shell: cached once, then it costs no signal.
+        globPatterns: ['**/*.{js,css,html,svg}', 'assets/archivo-latin-wdth-*.woff2'],
         // Never cache the API. A stale quote total is worse than an offline error. Sign-in
         // links belong to the Worker too: answering one from the cache would sign nobody in.
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],

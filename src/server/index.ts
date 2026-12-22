@@ -3,6 +3,7 @@ import { getCookie } from 'hono/cookie'
 import type { PublicQuote, QuoteWithItems, Contractor } from '../shared/types'
 import { PHOTO_MAX_BYTES } from '../shared/types'
 import { calculateTotals, lineTotalCents } from '../shared/pricing'
+import { isUnfinished } from '../shared/lines'
 import { createProvider, getVisionProvider, resolveAiConfig, VisionError, type AiEnv } from './ai'
 import { SEED_PRICE_BOOK } from './fixtures/seed-price-book'
 import { getEmailSender } from './auth/email'
@@ -629,6 +630,11 @@ function toPublicQuote(quote: QuoteWithItems, contractor: Contractor): PublicQuo
 app.get('/api/public/:token', async (c) => {
   const found = await getQuoteByToken(c.env.DB, c.req.param('token'))
   if (!found) return c.json({ error: 'Not found' }, 404)
+  // The link stays live while a sent quote is edited. A line with no quantity, or a price the
+  // painter has not agreed to, must never reach the customer as if it were an offer.
+  if (found.quote.lineItems.length === 0 || found.quote.lineItems.some(isUnfinished)) {
+    return c.json({ error: 'This quote is being updated.' }, 409)
+  }
   return c.json(toPublicQuote(found.quote, found.contractor))
 })
 

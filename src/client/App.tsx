@@ -5,6 +5,7 @@ import PublicQuoteView from './screens/PublicQuoteView'
 import Settings from './screens/Settings'
 import SignIn from './screens/SignIn'
 import { RequireAuth } from './components/RequireAuth'
+import { ToastHost } from './components/toast'
 
 export default function App() {
   return (
@@ -43,6 +44,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <ToastHost />
     </BrowserRouter>
   )
 }
