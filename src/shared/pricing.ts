@@ -1,4 +1,4 @@
-import type { QuoteLineItem, QuoteTotals } from './types'
+import type { Currency, QuoteLineItem, QuoteTotals } from './types'
 
 /**
  * Round to whole cents.
@@ -63,12 +63,41 @@ export function calculateTotals(input: TotalsInput): QuoteTotals {
   }
 }
 
-/** Display helper. Cents in, "$1,234.56" out. */
-export function formatCents(cents: number, currency = 'USD'): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-  }).format(cents / 100)
+/** "$", not "CA$": a Canadian painter's customers already know which dollar is meant. */
+const moneyFormat = (currency: Currency) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+
+/** Display helper. Cents in, "$1,234.56" out. No default currency, so none can be forgotten. */
+export function formatCents(cents: number, currency: Currency): string {
+  return moneyFormat(currency).format(cents / 100)
+}
+
+export function currencySymbol(currency: Currency): string {
+  return moneyFormat(currency).formatToParts(0).find((part) => part.type === 'currency')!.value
+}
+
+/**
+ * For a screen that can hold more than one currency. Four of them share the "$", so an amount
+ * that is not in the painter's own currency says which dollar it is.
+ */
+export function formatCentsBeside(cents: number, currency: Currency, own: Currency): string {
+  const amount = formatCents(cents, currency)
+  return currency !== own && currencySymbol(currency) === '$' ? `${amount} ${currency}` : amount
+}
+
+/** One amount per currency, the painter's own first. Different currencies are never added up. */
+export function formatSum(
+  amounts: Array<{ totalCents: number; currency: Currency }>,
+  own: Currency,
+): string {
+  const sums = new Map<Currency, number>()
+  for (const { totalCents, currency } of amounts) {
+    sums.set(currency, (sums.get(currency) ?? 0) + totalCents)
+  }
+  return [...sums]
+    .sort(([a], [b]) => Number(b === own) - Number(a === own))
+    .map(([currency, cents]) => formatCentsBeside(cents, currency, own))
+    .join(' + ')
 }
 
 /** Parse a user-typed price ("1,234.56", "$12", "12.5") into cents. NaN-safe. */

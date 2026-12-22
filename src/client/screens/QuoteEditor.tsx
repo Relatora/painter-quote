@@ -20,6 +20,7 @@ import { useTablet } from '../lib/use-tablet'
 import { DockContext } from '../components/dock'
 import { AddWorkSheet } from '../components/add-work-sheet'
 import { LineSheet } from '../components/line-sheet'
+import { CurrencyContext, useMoney } from '../components/money'
 import { JobPhotos } from '../components/photos'
 import { DetailsSheet, ManageSheet, SendSheet } from '../components/quote-sheets'
 import { RoomsSheet, RoomsSummary } from '../components/rooms'
@@ -392,6 +393,7 @@ function Editor({ id }: { id: string }) {
   )
 
   return (
+    <CurrencyContext value={quote.currency}>
     <DockContext value={tablet ? dock : null}>
       <div className="tab:grid tab:grid-cols-[minmax(0,1fr)_22.5rem] xl:grid-cols-[minmax(0,1fr)_27rem]">
         <div className="flex min-h-dvh min-w-0 flex-col">
@@ -457,7 +459,7 @@ function Editor({ id }: { id: string }) {
                   <div key={category} className="mb-6">
                     <h2 className="flex items-baseline justify-between px-5 pb-2 text-[1.1875rem] font-bold">
                       {CATEGORY_LABEL[category]}
-                      <span className="tabular">{formatCents(subtotal)}</span>
+                      <span className="tabular">{formatCents(subtotal, quote.currency)}</span>
                     </h2>
                     <ul>
                       {lines.map((item) => (
@@ -572,6 +574,7 @@ function Editor({ id }: { id: string }) {
         onDelete={() => void deleteQuote()}
       />
     </DockContext>
+    </CurrencyContext>
   )
 }
 
@@ -648,8 +651,9 @@ function LineRow({
 
   const issues = lineIssues(item)
   const unit = UNIT_LABEL[item.unitType]
-  const rate = formatCents(item.unitPriceCents)
-  const amount = issues.quantity ? 'How much?' : issues.price && item.unitPriceCents === 0 ? 'Set price' : formatCents(lineTotalCents(item))
+  const money = useMoney()
+  const rate = money(item.unitPriceCents)
+  const amount = issues.quantity ? 'How much?' : issues.price && item.unitPriceCents === 0 ? 'Set price' : money(lineTotalCents(item))
   const detail = issues.quantity
     ? `${rate} per ${unit || 'job'}`
     : item.unitType === 'flat'
@@ -702,6 +706,7 @@ function TotalBar({
   onFinish: () => void
   onSend: () => void
 }) {
+  const money = useMoney()
   const shown = useCountUp(totalCents)
   const ready = unfinished === 0
   // Remembered so the strip does not read "0 lines" while it peels away.
@@ -723,9 +728,9 @@ function TotalBar({
         <p className="flex items-baseline justify-between gap-6">
           <span className="text-base">{detail}</span>
           <span className="sign tabular text-[2.375rem]" aria-hidden="true">
-            {formatCents(shown)}
+            {money(shown)}
           </span>
-          <span className="sr-only">{formatCents(totalCents)}</span>
+          <span className="sr-only">{money(totalCents)}</span>
         </p>
         <Button
           size="lg"

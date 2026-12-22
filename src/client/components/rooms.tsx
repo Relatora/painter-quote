@@ -37,7 +37,7 @@ function Plan({ size, className = '' }: { size: [number, number] | null; classNa
   const door = Math.min(3 * scale, w / 3)
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <rect x={x} y={y} width={w} height={h} fill="#fff" />
+      <rect x={x} y={y} width={w} height={h} fill="var(--color-canvas)" />
       <path
         d={`M${x + w - door - 2} ${y + h}H${x}V${y}H${x + w}V${y + h}h-2`}
         fill="none"

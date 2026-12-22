@@ -78,7 +78,7 @@ export function JobPhotos({
                   type="button"
                   onClick={() => setViewing(photo.id)}
                   aria-label={`Open job photo ${i + 1} of ${photos.length}`}
-                  className="block w-full focus-visible:-outline-offset-4 focus-visible:outline-canvas"
+                  className="block w-full focus-visible:-outline-offset-4 focus-visible:outline-white"
                 >
                   <img
                     src={photoUrl(photo.id)}

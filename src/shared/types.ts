@@ -2,6 +2,25 @@
 
 export type Category = 'labor' | 'material' | 'prep' | 'fee'
 export type UnitType = 'sqft' | 'linft' | 'unit' | 'hour' | 'gallon' | 'flat'
+/**
+ * Every one of these has two decimal places. Amounts are stored as hundredths, so a currency
+ * without them (yen, for one) would need more than a new entry here.
+ */
+export const CURRENCIES = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD'] as const
+export type Currency = (typeof CURRENCIES)[number]
+
+export const isCurrency = (value: unknown): value is Currency =>
+  (CURRENCIES as readonly unknown[]).includes(value)
+
+export const CURRENCY_LABEL: Record<Currency, string> = {
+  USD: 'US dollar ($)',
+  CAD: 'Canadian dollar ($)',
+  GBP: 'British pound (£)',
+  EUR: 'Euro (€)',
+  AUD: 'Australian dollar ($)',
+  NZD: 'New Zealand dollar ($)',
+}
+
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined'
 
 export const CATEGORIES: Category[] = ['labor', 'material', 'prep', 'fee']
@@ -35,6 +54,7 @@ export interface Contractor {
   phone: string | null
   address: string | null
   logoKey: string | null
+  currency: Currency
   taxRateBps: number
   jobMinimumCents: number
   quoteTerms: string | null
@@ -84,6 +104,7 @@ export interface Quote {
   status: QuoteStatus
   notes: string | null
   terms: string | null
+  currency: Currency
   taxRateBps: number
   jobMinimumCents: number
   publicToken: string
@@ -168,6 +189,7 @@ export interface PublicQuote {
     unitPriceCents: number
     lineTotalCents: number
   }>
+  currency: Currency
   totals: QuoteTotals
 }
 

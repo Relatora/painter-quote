@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'
+import { isCurrency } from '../shared/types'
 import type { PublicQuote, QuoteWithItems, Contractor } from '../shared/types'
 import { PHOTO_MAX_BYTES } from '../shared/types'
 import { calculateTotals, lineTotalCents } from '../shared/pricing'
@@ -222,6 +223,10 @@ app.patch('/api/contractor', async (c) => {
   const contractorId = await requireContractor(c)
   if (!contractorId) return c.json(unauthorized, 401)
   const patch = (await c.req.json()) as ContractorPatch
+  // An unknown code would make every screen that shows a price fail to open.
+  if (patch.currency !== undefined && !isCurrency(patch.currency)) {
+    return c.json({ error: 'Unknown currency' }, 400)
+  }
   return c.json(await updateContractor(c.env.DB, contractorId, patch))
 })
 
@@ -619,6 +624,7 @@ function toPublicQuote(quote: QuoteWithItems, contractor: Contractor): PublicQuo
       unitPriceCents: item.unitPriceCents,
       lineTotalCents: lineTotalCents(item),
     })),
+    currency: quote.currency,
     totals: calculateTotals({
       lineItems: quote.lineItems,
       taxRateBps: quote.taxRateBps,
