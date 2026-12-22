@@ -20,6 +20,7 @@ result. The photos are illustrated stand-ins, and the business and customers are
 </tr>
 </table>
 
+Both are on YouTube, or play them in order as a [playlist](https://www.youtube.com/playlist?list=PLD-DoxCDWq_g).
 To watch offline, download the MP4s and `.srt` captions from the
 [v0.6.0 release](https://github.com/Relatora/painter-quote/releases/tag/v0.6.0).
 
