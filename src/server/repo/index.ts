@@ -14,6 +14,7 @@ import type {
 } from '../../shared/types'
 import { DEFAULT_TERMS } from '../../shared/types'
 import { calculateTotals } from '../../shared/pricing'
+import { isUnfinished } from '../../shared/lines'
 import { SEED_PRICE_BOOK } from '../fixtures/seed-price-book'
 
 /**
@@ -359,13 +360,30 @@ export async function listQuotes(
     else byQuote.set(item.quoteId, [item])
   }
 
+  const { results: photoRows } = await db
+    .prepare(
+      `SELECT id, quote_id FROM quote_photo WHERE quote_id IN (${placeholders})
+       ORDER BY sort_order DESC, created_at DESC`,
+    )
+    .bind(...quotes.map((q) => q.id))
+    .all<{ id: string; quote_id: string }>()
+  // Last write wins, and the rows run backwards, so each quote keeps its first photo.
+  const coverByQuote = new Map(photoRows.map((row) => [row.quote_id, row.id]))
+
   return quotes.map((quote) => {
+    const items = byQuote.get(quote.id) ?? []
     const totals = calculateTotals({
-      lineItems: byQuote.get(quote.id) ?? [],
+      lineItems: items,
       taxRateBps: quote.taxRateBps,
       jobMinimumCents: quote.jobMinimumCents,
     })
-    return { ...quote, totalCents: totals.totalCents, itemCount: (byQuote.get(quote.id) ?? []).length }
+    return {
+      ...quote,
+      totalCents: totals.totalCents,
+      itemCount: items.length,
+      unfinishedCount: items.filter(isUnfinished).length,
+      coverPhotoId: coverByQuote.get(quote.id) ?? null,
+    }
   })
 }
 

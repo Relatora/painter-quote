@@ -1,15 +1,23 @@
-import { useEffect, useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import type { Contractor } from '../../shared/types'
 import { parsePriceToCents, formatCents } from '../../shared/pricing'
 import { api, ApiError, type AuthState } from '../lib/api'
-import { Button, IconButton, Field, BackIcon, ErrorNote, LoadingBlock } from '../components/ui'
+import {
+  BackIcon,
+  Button,
+  ButtonLink,
+  ErrorNote,
+  Field,
+  IconLink,
+  LoadingBlock,
+} from '../components/ui'
+import { toast } from '../components/toast'
 
 export default function Settings() {
   const [contractor, setContractor] = useState<Contractor | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [auth, setAuth] = useState<AuthState | null>(null)
 
   // Held as text so a half typed value like "8." does not get coerced mid keystroke.
@@ -35,7 +43,7 @@ export default function Settings() {
 
   function set(patch: Partial<Contractor>) {
     setContractor((c) => (c ? { ...c, ...patch } : c))
-    setSaved(false)
+    setDirty(true)
   }
 
   async function save() {
@@ -56,7 +64,8 @@ export default function Settings() {
         jobMinimumCents: parsePriceToCents(minimumText),
       })
       setContractor(updated)
-      setSaved(true)
+      setDirty(false)
+      toast('Saved')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save.')
     } finally {
@@ -67,23 +76,26 @@ export default function Settings() {
   if (!contractor && !error) return <LoadingBlock label="Loading settings" />
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <header className="pt-safe sticky top-0 z-20 border-b border-canvas-soft bg-canvas">
-        <div className="flex items-center gap-1 px-2 py-2">
-          <Link to="/" aria-label="Back to quotes">
-            <IconButton label="Back to quotes">
-              <BackIcon />
-            </IconButton>
-          </Link>
-          <h1 className="text-xl font-bold">Your business</h1>
+    <div className="flex min-h-dvh flex-col">
+      <header className="pt-safe sticky top-0 z-20 bg-canvas">
+        <div className="mx-auto max-w-2xl px-1.5 py-1">
+          <IconLink to="/" label="Back to quotes">
+            <BackIcon className="h-7 w-7" />
+          </IconLink>
         </div>
       </header>
+      <h1 className="sign mx-auto w-full max-w-2xl px-5 pb-6 text-[2rem]">Your business</h1>
 
-      {error && <ErrorNote message={error} onRetry={() => void load()} />}
+      {error && (
+        <div className="mx-auto w-full max-w-2xl">
+          {/* Retrying a failed save sends it again. Reloading would throw the edits away. */}
+          <ErrorNote message={error} onRetry={() => void (contractor ? save() : load())} />
+        </div>
+      )}
 
       {contractor && (
         <>
-          <section className="space-y-4 px-4 py-5">
+          <section className="mx-auto w-full max-w-2xl gap-5 space-y-5 px-5 pb-9 tab:grid tab:grid-cols-2 tab:space-y-0">
             <Field
               label="Company name"
               value={contractor.companyName}
@@ -101,14 +113,18 @@ export default function Settings() {
               label="Phone"
               value={contractor.phone ?? ''}
               onChange={(v) => set({ phone: v })}
+              type="tel"
               inputMode="tel"
+              autoComplete="tel"
               placeholder="(555) 123-4567"
             />
             <Field
               label="Email"
               value={contractor.email ?? ''}
               onChange={(v) => set({ email: v })}
+              type="email"
               inputMode="email"
+              autoComplete="email"
               placeholder="you@example.com"
             />
             <Field
@@ -119,14 +135,14 @@ export default function Settings() {
             />
           </section>
 
-          <section className="space-y-4 border-t border-canvas-soft px-4 py-5">
-            <h2 className="text-xl font-bold">Pricing</h2>
+          <section className="mx-auto w-full max-w-2xl gap-5 space-y-5 px-5 pb-9 tab:grid tab:grid-cols-2 tab:space-y-0">
+            <h2 className="sign text-[1.5625rem] tab:col-span-2">Pricing</h2>
             <Field
               label="Sales tax rate"
               value={taxText}
               onChange={(v) => {
                 setTaxText(v)
-                setSaved(false)
+                setDirty(true)
               }}
               inputMode="decimal"
               placeholder="8.25"
@@ -137,7 +153,7 @@ export default function Settings() {
               value={minimumText}
               onChange={(v) => {
                 setMinimumText(v)
-                setSaved(false)
+                setDirty(true)
               }}
               inputMode="decimal"
               placeholder="250.00"
@@ -149,8 +165,8 @@ export default function Settings() {
             />
           </section>
 
-          <section className="space-y-4 border-t border-canvas-soft px-4 py-5">
-            <h2 className="text-xl font-bold">Terms</h2>
+          <section className="mx-auto w-full max-w-2xl space-y-5 px-5 pb-9">
+            <h2 className="sign text-[1.5625rem]">Terms</h2>
             <Field
               label="Terms shown on every quote"
               value={contractor.quoteTerms ?? ''}
@@ -160,19 +176,17 @@ export default function Settings() {
             />
           </section>
 
-          <section className="border-t border-canvas-soft px-4 py-5">
-            <h2 className="mb-3 text-xl font-bold">Account</h2>
+          <section className="mx-auto w-full max-w-2xl px-5 pb-9">
+            <h2 className="sign mb-3 text-[1.5625rem]">Account</h2>
             {auth?.demo ? (
               <>
                 <p className="mb-4 text-base text-body">
                   You are on the shared demo account. Sign in with your email to keep your
                   own quotes and price book.
                 </p>
-                <Link to="/signin">
-                  <Button variant="secondary" className="w-full">
-                    Sign in
-                  </Button>
-                </Link>
+                <ButtonLink to="/signin" className="w-full">
+                  Sign in
+                </ButtonLink>
               </>
             ) : (
               <>
@@ -193,11 +207,19 @@ export default function Settings() {
             )}
           </section>
 
-          <div className="pb-safe sticky bottom-0 mt-auto border-t border-canvas-soft bg-canvas px-4 pt-3">
-            <Button size="lg" className="w-full" onClick={save} busy={saving}>
-              {saved ? 'Saved' : 'Save'}
-            </Button>
-          </div>
+          <footer className="sticky bottom-0 mt-auto border-t-2 border-ink bg-canvas">
+            <div className="pb-safe mx-auto max-w-2xl px-5 pt-4">
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={() => void save()}
+                busy={saving}
+                disabled={!dirty}
+              >
+                {dirty ? 'Save changes' : 'Saved'}
+              </Button>
+            </div>
+          </footer>
         </>
       )}
     </div>

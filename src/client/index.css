@@ -1,46 +1,60 @@
 @import 'tailwindcss';
 
 /*
-  Tokens from DESIGN.md (Uber-derived), with the overrides recorded in DESIGN.local.md.
+  Archivo, one variable file carrying weight and width. The wide, heavy cut is the voice of
+  van lettering and paint-can labels; the regular cut stays plain enough to read in glare.
+  About 90 KB, cached by the service worker after the first visit. `swap` means text is
+  readable in the system face until it lands, so a weak signal never hides a price.
+*/
+@font-face {
+  font-family: 'Archivo';
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
   The use scene is a painter outdoors in direct sunlight, so the system is light-only and
   maximum contrast. There is deliberately no dark mode: a dark UI in glare is unreadable.
+
+  Blue has one meaning. It is painter's tape, and tape marks what is not settled yet.
+  Nothing decorative is blue. See DESIGN.local.md.
 */
+/* Two panes. Keep in step with lib/use-tablet.ts, which explains the numbers. */
+@custom-variant tab {
+  @media (min-width: 44rem) and (min-height: 30rem) {
+    @slot;
+  }
+}
+
 @theme {
   --color-ink: #000000;
-  --color-body: #5e5e5e;
-  --color-hairline-mid: #4b4b4b;
-  --color-mute: #afafaf;
+  --color-body: #3d4241;
+  --color-mute: #5f6563;
+  --color-line: #d5d9d8;
   --color-canvas: #ffffff;
-  --color-canvas-soft: #efefef;
-  --color-canvas-softer: #f3f3f3;
-  --color-surface-pressed: #e2e2e2;
-  --color-black-elevated: #282828;
-  --color-on-dark: #ffffff;
-  --color-link: #0000ee;
-
-  /* Extension: the base system has no semantic palette. Reserved strictly for
-     destructive actions and genuine errors: never for the unconfirmed-price state,
-     which is an invitation to act, not a failure. 6.4:1 on canvas. */
+  --color-plaster: #eceeed;
+  --color-plaster-pressed: #d9dddc;
+  --color-tape: #1767c4;
+  --color-tape-pressed: #0f4f9b;
+  --color-tape-back: #a9cbf0;
   --color-alert: #c8102e;
 
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-pill: 999px;
+  --radius-control: 6px;
+  --radius-sheet: 14px;
 
-  /*
-    System stack, chosen deliberately. DESIGN.md specifies UberMove, which is proprietary;
-    substituting the nearest installed lookalike would be a costume. A field tool loading a
-    webfont over a truck's cell connection is a worse failure than honest system type.
-  */
   --font-sans:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ease-settle: cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    /* Stops iOS Safari zooming the viewport when a sub-16px input is focused. */
     text-size-adjust: 100%;
   }
 
@@ -52,13 +66,18 @@
     overscroll-behavior-y: none;
   }
 
-  /*
-    Browser surfaces we did not draw still carry the design. Left at defaults these are
-    the clearest tell that a page was assembled rather than built.
-  */
+  /* Tailwind resets this away, and a pointer is how a desktop user knows a row is live. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   ::selection {
     background: var(--color-ink);
-    color: var(--color-on-dark);
+    color: var(--color-canvas);
   }
 
   :root {
@@ -71,24 +90,20 @@
   :focus-visible {
     outline: 3px solid var(--color-ink);
     outline-offset: 2px;
-    border-radius: 2px;
   }
 
   /* Money must align vertically in a column someone is asked to pay against. */
   .tabular {
     font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum';
   }
 
-  /*
-    Native number inputs add spinners that steal tap area and let a stray scroll change a
-    price. Quantity and price fields use inputMode="decimal" on a text input instead, but
-    this guards any that slip through.
-  */
-  input[type='number']::-webkit-inner-spin-button,
-  input[type='number']::-webkit-outer-spin-button {
-    appearance: none;
-    margin: 0;
+  /* Headings and totals: the wide cut, set tight. */
+  .sign {
+    font-weight: 800;
+    font-stretch: 112%;
+    letter-spacing: -0.022em;
+    line-height: 1.04;
+    text-wrap: balance;
   }
 }
 
@@ -98,19 +113,173 @@
     padding-top: env(safe-area-inset-top);
   }
   .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
-  .mb-safe {
-    margin-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---------------------------------------------------------------------------
+   Tape. Torn at both ends, with the faint ribs of crepe paper. TapeStrip in
+   components/tape.tsx drives the peel by moving the clip and the folded flap.
+   --------------------------------------------------------------------------- */
+
+.tape {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tape-hold,
+.tape-front {
+  position: absolute;
+  inset: 0;
+}
+.tape-front {
+  display: flex;
+  align-items: center;
+  color: #fff;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0.07) 0 1px,
+      transparent 1px 3px,
+      rgb(0 0 0 / 0.05) 3px 4px,
+      transparent 4px 7px
+    ),
+    var(--color-tape);
+  clip-path: polygon(
+    0 0, 100% 0, calc(100% - 2px) 14%, 100% 27%, calc(100% - 3px) 42%, calc(100% - 1px) 58%,
+    calc(100% - 3px) 73%, 100% 86%, calc(100% - 2px) 100%, 0 100%, 2px 86%, 0 71%, 3px 56%,
+    1px 41%, 3px 27%, 0 13%
+  );
+}
+.tape-flap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.34),
+      transparent 22%,
+      rgb(255 255 255 / 0.35) 60%,
+      rgb(0 0 0 / 0.05)
+    ),
+    var(--color-tape-back);
+  filter: drop-shadow(3px 3px 3px rgb(0 0 0 / 0.28));
+}
+
+/* ---------------------------------------------------------------------------
+   Sheets. A native <dialog>, so focus, Escape and the inert page behind it are
+   the browser's job.
+   --------------------------------------------------------------------------- */
+
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 92dvh;
+  margin: 0 auto;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  overflow: hidden;
+  outline: none;
+  animation: sheet-in 0.36s var(--ease-settle);
+}
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  animation: shade-in 0.25s;
+}
+.sheet[data-closing] {
+  animation: sheet-out 0.22s ease-in forwards;
+}
+.sheet[data-closing]::backdrop {
+  animation: shade-in 0.22s reverse forwards;
+}
+@media (min-width: 44rem) and (min-height: 30rem) {
+  .sheet {
+    inset: 0;
+    height: fit-content;
+    margin: auto;
+    border-radius: var(--radius-sheet);
+  }
+  .sheet-wide {
+    max-width: min(60rem, calc(100vw - 4rem));
+  }
+}
+
+/* The same sheet when it has a place beside the quote instead of over it. */
+.docked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--color-canvas);
+  outline: none;
+  animation: dock-in 0.3s var(--ease-settle);
+}
+@keyframes dock-in {
+  from { transform: translateX(2.5rem); opacity: 0; }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+@keyframes sheet-out {
+  to { transform: translateY(100%); }
+}
+@keyframes shade-in {
+  from { opacity: 0; }
+}
+
+/* The next line sliding in while the painter works through a list. */
+.slide-next {
+  animation: slide-next 0.3s var(--ease-settle);
+}
+@keyframes slide-next {
+  from { transform: translateX(2.25rem); opacity: 0; }
+}
+
+/* A roller pass over the job photos while they are being read. */
+.roller {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.roller::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.72) 88%, #fff 88% 100%);
+  border-right: 5px solid #000;
+  animation: roll 1.5s ease-in-out infinite alternate;
+}
+@keyframes roll {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
 @media print {
   .no-print {
     display: none !important;
-  }
-  body {
-    background: #fff;
   }
   /* A quote printed to PDF should not break a line item across pages. */
   .print-avoid-break {

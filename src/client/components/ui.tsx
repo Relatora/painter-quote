@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
+import { DockContext } from './dock'
 
 /* ---------------------------------------------------------------------------
-   Icons. Authored SVG on a 24px grid at a uniform 2px stroke: never emoji or
+   Icons. Authored SVG on a 24px grid at a uniform stroke: never emoji or
    unicode glyphs standing in for an icon system.
    --------------------------------------------------------------------------- */
 
@@ -15,7 +18,7 @@ const icon = (path: ReactNode) =>
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="2.25"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -59,51 +62,48 @@ export const CameraIcon = icon(
     <circle cx="12" cy="12.5" r="3.5" />
   </>,
 )
-export const RulerIcon = icon(
+
+export const MoreIcon = icon(<path d="M5 12v.01M12 12v.01M19 12v.01" strokeWidth="3.5" />)
+export const LibraryIcon = icon(
   <>
-    <path d="M2.5 13.5L13.5 2.5a1.4 1.4 0 012 0l6 6a1.4 1.4 0 010 2l-11 11a1.4 1.4 0 01-2 0l-6-6a1.4 1.4 0 010-2z" />
-    <path d="M7 9l2 2M10 6l2 2M13 15l2 2M16 12l2 2" />
+    <path d="M4 5h16v14H4z" />
+    <path d="M4 16l4.5-4.5L13 16l2.5-2.5L20 18M15.5 9v.01" />
   </>,
 )
-export const BrushIcon = icon(
-  <>
-    <path d="M4 20s1-3 4-3 3 2 5 2 4-2 4-2" />
-    <path d="M9 14l7.5-9a2.1 2.1 0 013 3L11 15" />
-  </>,
-)
+export const DeleteKeyIcon = icon(<path d="M9 5h12v14H9l-6-7zM12.5 9.5l5 5M17.5 9.5l-5 5" />)
+export const MinusIcon = icon(<path d="M5 12h14" />)
 
 /* ---------------------------------------------------------------------------
    Controls
    --------------------------------------------------------------------------- */
 
-type ButtonProps = {
-  children: ReactNode
-  onClick?: () => void
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
-  size?: 'lg' | 'md' | 'sm'
-  type?: 'button' | 'submit'
-  disabled?: boolean
-  busy?: boolean
-  className?: string
-}
-
 /**
- * Primary sits at 56px, above the 44px floor. The user may have paint on their hands and
- * be standing in a customer's hallway; a comfortable target is not a luxury here.
+ * Black commits. Blue continues with something still taped. Outline is everything else.
+ * Primary sits at 60px, above the 44px floor: the user may have paint on their hands and
+ * be standing in a customer's hallway.
  */
 const SIZES = {
-  lg: 'min-h-14 px-7 text-lg',
-  md: 'min-h-12 px-5 text-base',
-  sm: 'min-h-11 px-4 text-sm',
+  lg: 'min-h-15 px-6 text-[1.1875rem] font-bold',
+  md: 'min-h-13 px-5 text-[1.0625rem] font-semibold',
 } as const
 
 const VARIANTS = {
-  primary: 'bg-ink text-on-dark active:bg-black-elevated disabled:bg-mute',
-  secondary:
-    'bg-canvas text-ink border-2 border-ink active:bg-surface-pressed disabled:border-mute disabled:text-mute',
-  ghost: 'bg-transparent text-ink active:bg-canvas-soft disabled:text-mute',
-  danger: 'bg-canvas text-alert border-2 border-alert active:bg-surface-pressed',
+  primary: 'bg-ink text-canvas active:bg-body',
+  tape: 'bg-tape text-canvas active:bg-tape-pressed',
+  secondary: 'bg-canvas text-ink border-2 border-ink active:bg-plaster-pressed',
+  danger: 'bg-canvas text-alert border-2 border-alert active:bg-plaster-pressed',
 } as const
+
+const buttonClass = (variant: keyof typeof VARIANTS, size: keyof typeof SIZES, extra = '') =>
+  `inline-flex items-center justify-center gap-2.5 rounded-[var(--radius-control)] text-center
+   transition-colors select-none disabled:cursor-not-allowed disabled:border-plaster
+   disabled:bg-plaster disabled:text-mute ${SIZES[size]} ${VARIANTS[variant]} ${extra}`
+
+interface ButtonStyle {
+  variant?: keyof typeof VARIANTS
+  size?: keyof typeof SIZES
+  className?: string
+}
 
 export function Button({
   children,
@@ -113,67 +113,87 @@ export function Button({
   type = 'button',
   disabled,
   busy,
-  className = '',
-}: ButtonProps) {
+  className,
+}: ButtonStyle & {
+  children: ReactNode
+  onClick?: () => void
+  type?: 'button' | 'submit'
+  disabled?: boolean
+  busy?: boolean
+}) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-[var(--radius-pill)]
-        font-medium transition-colors select-none disabled:cursor-not-allowed
-        ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      className={buttonClass(variant, size, className)}
     >
-      {busy && <Spinner />}
+      {busy && <Spinner className="h-5 w-5" />}
       {children}
     </button>
   )
 }
 
+/** A link that looks like a button. Never nest a real button inside a link. */
+export function ButtonLink({
+  children,
+  variant = 'secondary',
+  size = 'md',
+  className,
+  to,
+  ...anchor
+}: ButtonStyle & {
+  children: ReactNode
+  to?: string
+  href?: string
+  target?: string
+  onClick?: () => void
+}) {
+  const style = buttonClass(variant, size, className)
+  return to ? (
+    <Link to={to} className={style}>
+      {children}
+    </Link>
+  ) : (
+    <a className={style} rel="noreferrer" {...anchor}>
+      {children}
+    </a>
+  )
+}
+
+const ICON_BUTTON = `inline-flex h-12 w-12 shrink-0 items-center justify-center
+  rounded-[var(--radius-control)] active:bg-plaster-pressed`
+
 export function IconButton({
   children,
   onClick,
   label,
-  className = '',
 }: {
   children: ReactNode
-  onClick?: () => void
+  onClick: () => void
   label: string
-  className?: string
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center
-        rounded-[var(--radius-pill)] text-ink transition-colors active:bg-canvas-soft ${className}`}
-    >
+    <button type="button" onClick={onClick} aria-label={label} className={ICON_BUTTON}>
       {children}
     </button>
+  )
+}
+
+export function IconLink({ children, to, label }: { children: ReactNode; to: string; label: string }) {
+  return (
+    <Link to={to} aria-label={label} className={ICON_BUTTON}>
+      {children}
+    </Link>
   )
 }
 
 export function Spinner({ className = 'w-4 h-4' }: IconProps) {
   return (
     <svg className={`${className} animate-spin`} viewBox="0 0 24 24" aria-hidden="true">
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        stroke="currentColor"
-        strokeWidth="3"
-        opacity="0.25"
-        fill="none"
-      />
-      <path
-        d="M21 12a9 9 0 00-9-9"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        fill="none"
-      />
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity="0.25" fill="none" />
+      <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" fill="none" />
     </svg>
   )
 }
@@ -182,8 +202,8 @@ export function Spinner({ className = 'w-4 h-4' }: IconProps) {
    Fields
    --------------------------------------------------------------------------- */
 
-const FIELD_CLASS = `w-full rounded-[var(--radius-md)] bg-canvas-soft px-4 py-3.5
-  text-base text-ink placeholder:text-mute border-2 border-transparent
+const FIELD_CLASS = `w-full rounded-[var(--radius-control)] bg-plaster px-4 py-3.5 text-[1.0625rem]
+  text-ink placeholder:text-mute border-2 border-transparent
   focus:border-ink focus:bg-canvas focus:outline-none`
 
 export function Field({
@@ -193,6 +213,7 @@ export function Field({
   placeholder,
   type = 'text',
   inputMode,
+  autoComplete,
   hint,
   multiline,
 }: {
@@ -202,104 +223,208 @@ export function Field({
   placeholder?: string
   type?: string
   inputMode?: 'text' | 'decimal' | 'numeric' | 'tel' | 'email'
+  autoComplete?: string
   hint?: string
   multiline?: boolean
 }) {
   const id = useId()
+  const shared = {
+    id,
+    value,
+    placeholder,
+    autoComplete,
+    'aria-describedby': hint ? `${id}-hint` : undefined,
+  }
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-body">
+      <label htmlFor={id} className="mb-1.5 block text-base font-semibold">
         {label}
       </label>
       {multiline ? (
         <textarea
-          id={id}
-          value={value}
-          rows={3}
-          placeholder={placeholder}
+          {...shared}
+          rows={4}
           onChange={(e) => onChange(e.target.value)}
           className={`${FIELD_CLASS} resize-y`}
         />
       ) : (
         <input
-          id={id}
+          {...shared}
           type={type}
           inputMode={inputMode}
-          value={value}
-          placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
           className={FIELD_CLASS}
         />
       )}
-      {hint && <p className="mt-1.5 text-sm text-body">{hint}</p>}
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1.5 text-[0.9375rem] text-body">
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
 
 /* ---------------------------------------------------------------------------
-   Bottom sheet
+   Sheet
    --------------------------------------------------------------------------- */
 
-export function Sheet({
-  open,
-  onClose,
-  title,
-  children,
-}: {
+interface SheetProps {
   open: boolean
   onClose: () => void
   title: string
   children: ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
+  footer?: ReactNode
+  closeLabel?: string
+}
+
+/**
+ * One piece of work at a time: beside the quote where a screen offers a dock, over it
+ * otherwise. `modal` keeps something that needs the whole screen, such as a photo, on top.
+ */
+export function Sheet({ modal = false, ...props }: SheetProps & { modal?: boolean }) {
+  const dock = useContext(DockContext)
+  if (dock && !modal) return props.open ? createPortal(<DockedSheet {...props} />, dock) : null
+  return <ModalSheet {...props} wide={modal} />
+}
+
+/**
+ * Not a dialog: the quote beside it stays live, so nothing is made inert and focus is free to
+ * move. Escape still closes it, and focus returns to whatever opened it.
+ */
+function DockedSheet({ onClose, title, children, footer, closeLabel = 'Close' }: SheetProps) {
+  const ref = useRef<HTMLElement>(null)
+  const titleId = useId()
 
   useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    // Stop the page behind the sheet scrolling with it.
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    ref.current?.focus()
+    const opener = document.activeElement
+    ref.current?.focus({ preventScroll: true })
     return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
+      const focusIsLoose = !document.activeElement || document.activeElement === document.body
+      if (focusIsLoose && opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
-  }, [open, onClose])
-
-  if (!open) return null
+  }, [])
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end">
+    <section
+      ref={ref}
+      className="docked"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose()
+      }}
+    >
+      <SheetHeader id={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+      {footer ? <footer className="pb-safe shrink-0 px-5 pt-3">{footer}</footer> : <div className="pb-safe" />}
+    </section>
+  )
+}
+
+function SheetHeader({
+  id,
+  title,
+  closeLabel,
+  onClose,
+}: {
+  id: string
+  title: string
+  closeLabel: string
+  onClose: () => void
+}) {
+  return (
+    <header className="flex shrink-0 items-start justify-between gap-3 pt-4 pr-2 pb-3 pl-5">
+      <h2 id={id} className="sign pt-2 text-[1.5625rem]">
+        {title}
+      </h2>
       <button
         type="button"
-        aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-ink/40"
-      />
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="pb-safe relative max-h-[85vh] overflow-y-auto
-          rounded-t-[var(--radius-xl)] bg-canvas focus:outline-none"
+        className="min-h-12 shrink-0 rounded-[var(--radius-control)] px-3 text-base font-semibold active:bg-plaster-pressed"
       >
-        <div
-          className="sticky top-0 z-10 flex items-center justify-between
-            border-b border-canvas-soft bg-canvas px-4 py-3"
-        >
-          <h2 className="text-xl font-bold">{title}</h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-        {children}
-      </div>
-    </div>
+        {closeLabel}
+      </button>
+    </header>
+  )
+}
+
+/**
+ * Slides up from the bottom on a phone, where a thumb can reach it, and sits centered on
+ * anything larger. While it slides away it keeps showing what it last held, so callers can clear
+ * their state the moment they close it.
+ */
+function ModalSheet({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  closeLabel = 'Close',
+  wide,
+}: SheetProps & { wide: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const [mounted, setMounted] = useState(open)
+  const [held, setHeld] = useState({ title, children, footer, closeLabel })
+  if (open && !mounted) setMounted(true)
+  if (open && (held.children !== children || held.footer !== footer || held.title !== title)) {
+    setHeld({ title, children, footer, closeLabel })
+  }
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog || !mounted) return
+    if (open) {
+      delete dialog.dataset.closing
+      if (!dialog.open) {
+        dialog.showModal()
+        // The sheet itself, not its first button: Safari would draw a focus ring on Close.
+        dialog.focus({ preventScroll: true })
+      }
+      return
+    }
+    dialog.dataset.closing = ''
+    const timer = window.setTimeout(() => {
+      dialog.close()
+      setMounted(false)
+    }, 220)
+    return () => window.clearTimeout(timer)
+  }, [open, mounted])
+
+  useEffect(() => {
+    if (!mounted) return
+    // Stop the page behind the sheet scrolling with it.
+    const previous = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = previous
+    }
+  }, [mounted])
+
+  if (!mounted) return null
+  return (
+    <dialog
+      ref={ref}
+      className={`sheet ${wide ? 'sheet-wide' : ''}`}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <SheetHeader id={titleId} title={held.title} closeLabel={held.closeLabel} onClose={onClose} />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{held.children}</div>
+      {held.footer ? (
+        <footer className="pb-safe shrink-0 px-5 pt-3">{held.footer}</footer>
+      ) : (
+        <div className="pb-safe" />
+      )}
+    </dialog>
   )
 }
 
@@ -307,58 +432,41 @@ export function Sheet({
    States
    --------------------------------------------------------------------------- */
 
-export function EmptyState({
-  icon: Glyph,
-  title,
-  body,
-  action,
+export function ErrorNote({
+  message,
+  onRetry,
+  className = 'mx-5 my-4',
 }: {
-  icon: (p: IconProps) => ReactNode
-  title: string
-  body: string
-  action?: ReactNode
+  message: string
+  onRetry?: () => void
+  className?: string
 }) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <div className="mx-auto mb-5 flex justify-center text-mute">
-        <Glyph className="h-12 w-12" />
-      </div>
-      <h2 className="mb-2 text-2xl font-bold">{title}</h2>
-      <p className="mx-auto mb-7 max-w-sm text-base text-body">{body}</p>
-      {action}
-    </div>
-  )
-}
-
-export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div
       role="alert"
-      className="mx-4 my-4 flex items-start gap-3 rounded-[var(--radius-lg)]
-        border border-alert px-4 py-3"
+      className={`flex items-center gap-3 rounded-[var(--radius-control)] border-2 border-alert
+        py-2 pr-2 pl-4 ${className}`}
     >
-      <AlertIcon className="mt-0.5 h-5 w-5 shrink-0 text-alert" />
-      <div className="flex-1">
-        <p className="text-base text-ink">{message}</p>
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-1 text-base font-medium underline underline-offset-4"
-          >
-            Try again
-          </button>
-        )}
-      </div>
+      <AlertIcon className="h-6 w-6 shrink-0 text-alert" />
+      <p className="flex-1 py-1.5 text-base font-medium">{message}</p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="min-h-11 shrink-0 rounded-[4px] px-3 text-base font-bold underline underline-offset-4 active:bg-plaster"
+        >
+          Try again
+        </button>
+      )}
     </div>
   )
 }
 
 export function LoadingBlock({ label }: { label: string }) {
   return (
-    <div className="flex items-center justify-center gap-3 px-6 py-20 text-body">
-      <Spinner className="h-5 w-5" />
-      <span className="text-base">{label}</span>
+    <div role="status" className="flex items-center justify-center gap-3 px-6 py-24 text-body">
+      <Spinner className="h-6 w-6" />
+      <span className="text-[1.0625rem]">{label}</span>
     </div>
   )
 }

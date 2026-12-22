@@ -8,6 +8,7 @@ import type {
   ScopeAnalysis,
   PublicQuote,
 } from '../../shared/types'
+import { savesSettled } from './save-queue'
 
 export class ApiError extends Error {
   // Declared explicitly rather than as a constructor parameter property, which
@@ -30,7 +31,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     })
   } catch {
     // A painter in a basement or a dead zone gets this. Say what happened and what to do.
-    throw new ApiError('No connection. Your work is saved on this device.', 0)
+    throw new ApiError('No connection. Check your signal and try again.', 0)
   }
 
   if (!res.ok) {
@@ -44,6 +45,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   body: JSON.stringify(body),
+  // Lets a last autosave finish after the painter locks the phone or leaves the page.
+  keepalive: true,
 })
 
 /** Photos are served straight from the Worker, so this is just a path. */
@@ -60,11 +63,11 @@ export const api = {
   confirmPrice: (id: string, unitPriceCents: number) =>
     request<PriceBookItem[]>(`/api/pricebook/${id}`, json('PATCH', { unitPriceCents })),
 
-  listQuotes: () => request<QuoteSummary[]>('/api/quotes'),
+  listQuotes: () => savesSettled().then(() => request<QuoteSummary[]>('/api/quotes')),
 
   createQuote: (title: string) => request<QuoteWithItems>('/api/quotes', json('POST', { title })),
 
-  getQuote: (id: string) => request<QuoteWithItems>(`/api/quotes/${id}`),
+  getQuote: (id: string) => savesSettled().then(() => request<QuoteWithItems>(`/api/quotes/${id}`)),
 
   updateQuote: (id: string, patch: Partial<Quote>) =>
     request<QuoteWithItems>(`/api/quotes/${id}`, json('PATCH', patch)),
