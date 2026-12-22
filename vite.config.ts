@@ -17,7 +17,12 @@ export default defineConfig({
     // bindings off by default keeps `npm run dev` working offline in demo mode. To reach
     // the real model (the photo test does): `npx wrangler login`, then start with
     // AI_REMOTE=1. D1 and R2 stay local either way; neither is marked remote.
-    cloudflare({ remoteBindings: process.env.AI_REMOTE === '1' }),
+    //
+    // The browser tests set STATE_DIR so they never touch the data in .wrangler/state.
+    cloudflare({
+      remoteBindings: process.env.AI_REMOTE === '1',
+      persistState: process.env.STATE_DIR ? { path: process.env.STATE_DIR } : true,
+    }),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],

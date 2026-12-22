@@ -35,3 +35,7 @@ dist-ssr
 eval/photos/
 eval/cases.json
 eval/results/
+
+# Browser tests
+test-results/
+playwright-report/
