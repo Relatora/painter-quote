@@ -6,134 +6,113 @@ AI assisted estimating for residential painting contractors running 1 to 10 pers
 businesses. It owns exactly one workflow, job info to scope to price to quote, and does not
 try to be a contractor management platform.
 
-![Four phone screens showing the flow: job photos, the AI's prep checklist, priced line items with a live total, and the finished customer quote](docs/screenshots/banner.png)
+![The quote editor on an iPad: the quote on the left, a number pad settling one line on the right, and blue painter's tape over every price that isn't settled yet](docs/screenshots/tablet-line.png)
 
-## Demo
+The screens here are from the running app in `DEMO_MODE=1`, so the AI step returns a sample
+result. The photos are illustrated stand-ins, and the business and customers are made up.
 
-![A 76-second walkthrough: a painter starts a quote, adds job photos, reviews the prep the AI found, sets the room size and prices, and shares a link that opens the customer's itemized quote](docs/demo/painter-quote-demo.gif)
+## The idea: painter's tape
 
-A 76-second walkthrough, from job photos to the quote the customer opens. Recorded locally in
-`DEMO_MODE=1`, so the AI step returns a sample result. The photos are illustrated stand-ins
-and the business and customers are made up.
+Blue tape means *not settled yet*. It covers every quantity and price the painter hasn't
+agreed to, on the home screen, in the quote and on the number pad. Settling a line peels its
+tape off. When the last piece is gone the button turns from **Finish 3 lines** to **Send
+quote**, and not before.
+
+That one rule does the work of a validation message, a progress bar and a review screen. The
+server holds the same line: if a sent quote is edited back into an unfinished state, the
+customer sees that it's being updated, never a half-priced offer.
 
 ## How it works
 
-The painter is standing in the customer's house with a phone. Everything below is that one
-flow, start to finish.
+The painter is standing in the customer's house. Everything below is that one flow.
 
-### 1. Snap the job
-
-<table>
-<tr>
-<td valign="top">
-<img src="docs/screenshots/job-photos.png" alt="Quote editor with three job photos, a room measurement summary, and the Find the work button" width="320">
-</td>
-<td valign="top">
-
-Add a few photos from the rear camera and pick the room size. Photos are resized on the
-phone to 1024px before upload, because the painter is usually on a truck's cell connection.
-
-Room size is two taps from a preset list, or length by width by height. **The AI never
-measures from a photo.** An uncalibrated phone camera can't give reliable square footage,
-and area is the number that sets the price.
-
-Then tap **Find the work**.
-
-</td>
-</tr>
-</table>
-
-### 2. The AI catches the prep you would forget to charge for
+### 1. Photograph the job, and see what you'd forget to charge for
 
 <table>
 <tr>
-<td valign="top">
-<img src="docs/screenshots/scope-surfaces.png" alt="What we found sheet listing surfaces to paint, each with a reason and a confidence note" width="320">
-</td>
-<td valign="top">
-<img src="docs/screenshots/scope-prep.png" alt="What we found sheet listing prep work such as re-caulking the tub and spot priming a water stain, plus things that could not be determined" width="320">
-</td>
+<td valign="top"><img src="docs/screenshots/phone-quote.png" alt="A quote on a phone: photos, room size, and the work with taped prices" width="300"></td>
+<td valign="top"><img src="docs/screenshots/phone-scope.png" alt="What we found: prep to charge for, each with a reason, and the uncertain ones left unticked" width="300"></td>
 </tr>
 </table>
 
 This is the product. Painters lose money on prep they don't bill for: the split caulk line
 at the tub, the water stain that will bleed through new paint, the nail holes by the towel
-bar. The vision model returns surfaces, conditions and prep, each with the reason it was
-flagged.
+bar. Prep comes first in the list, each item with the reason it was flagged and the painter's
+own rate beside it.
 
-Only high-confidence findings start checked. Anything the model is unsure about, like
-spot-priming the stain above, takes a deliberate tap, so nothing uncertain reaches a
-customer's quote by default. It also says what it **could not** determine, such as whether
-that stain is an active leak.
+Only high-confidence findings start ticked. Anything the model is unsure about takes a
+deliberate tap, and it says what it **could not** determine, such as whether a stain is an
+active leak. Checking again later never adds the same work twice.
 
-### 3. Measurements fill in the quantities
+### 2. Pick a room, not a tape measure
 
 <table>
 <tr>
-<td valign="top">
-<img src="docs/screenshots/measurements.png" alt="Measurements sheet with a bathroom preset at two coats, common room presets, and a custom room form" width="320">
-</td>
+<td valign="top"><img src="docs/screenshots/phone-rooms.png" alt="Room sizes as small floor plans drawn to scale" width="300"></td>
 <td valign="top">
 
-Rooms fan out across the quote: wall area drives wall painting, priming and wallpaper
-removal, trim length drives trim and caulking, and coats multiply in. Doors, windows and
-flat fees keep the counts the painter set.
+Rooms are small floor plans drawn to scale, so the right one can be picked without reading.
+Wall, ceiling and trim sizes fill in the painting, with coats multiplied in.
 
-This overwrites quantities, so it's an explicit button rather than something that happens
-silently whenever a room changes.
+**The AI never measures from a photo.** An uncalibrated phone camera can't give reliable
+square footage, and area is the number that sets the price.
+
+**Rooms never size prep, either.** Priming one water stain isn't priming every wall. Those
+lines ask *How much?*, with the room's figure one tap away for when it does fit.
 
 </td>
 </tr>
 </table>
 
-### 4. Confirm the prices. The price book fills itself in
+### 3. Settle each line
 
 <table>
 <tr>
+<td valign="top"><img src="docs/screenshots/phone-line.png" alt="Settling one line on a large number pad" width="300"></td>
 <td valign="top">
-<img src="docs/screenshots/work.png" alt="Line items grouped into prep and labor, with dashed borders on suggested prices and a live total at the bottom" width="320">
-</td>
-<td valign="top">
-<img src="docs/screenshots/price-book.png" alt="Add work sheet listing price book items with their unit rates" width="320">
+
+One button walks through everything unfinished, on a number pad with keys big enough for
+paint-covered hands. A suggested rate takes one tap to keep.
+
+A new account starts with a seeded price book, so a complete quote is possible on day one.
+**The AI never sets a price.** Whatever the painter settles on is saved, and that rate is
+never asked for again.
+
+The total comes from the same `shared/pricing.ts` module the server uses, so the editor and
+the sent quote can't disagree.
+
 </td>
 </tr>
 </table>
 
-A new account starts with a seeded price book, so a painter can send a complete quote on
-day one without typing in forty line items first. **The AI never sets a price.** A seeded
-rate shows with a dashed border and *"Our suggestion: tap to set your price."* Editing it
-confirms the line and saves the number to that painter's price book, so they never get
-asked again.
-
-The total updates live as you type. It's computed by the same `shared/pricing.ts` module
-the server uses, so the editor and the sent quote can't disagree. Edits autosave, so there's
-no Save button to forget mid-conversation.
-
-### 5. Send a link. The customer opens a real document
-
-<img src="docs/screenshots/customer-desktop.png" alt="Customer-facing quote on a desktop browser with company details, job photos, itemized prep and labor, subtotal, tax, total, and estimate terms" width="100%">
+### 4. Send a link
 
 <table>
 <tr>
+<td valign="top"><img src="docs/screenshots/customer-tablet.png" alt="The customer's quote on a tablet: the painter's name, the price, buttons to call or email" width="430"></td>
 <td valign="top">
-<img src="docs/screenshots/customer-phone.png" alt="The same customer quote on a phone" width="320">
-</td>
-<td valign="top">
-<img src="docs/screenshots/quotes.png" alt="Quote list showing five jobs with customer, quote number, status and total" width="320">
+
+Text it, share it or copy the link. The customer gets something that reads as sent by a real
+business: the painter's name, the price, a button to call, then the itemized work and the
+*"estimate, subject to on-site verification"* terms every quote carries.
+
+It needs no sign-in, prints to a clean PDF, and says so once the price has expired.
+
 </td>
 </tr>
 </table>
 
-**Preview and send** opens the phone's share sheet with a short `/q/…` link to paste into a
-text message. The customer gets a quote that reads like something a real business sent:
-itemized, with tabular figures so the price column lines up, and the *"estimate, subject to
-on-site verification"* terms every quote carries. It needs no sign-in, and it saves to PDF.
+## On an iPad
 
-The home screen lists every quote with its status and total.
+![Home on an iPad: each job is a photo with its price stuck on it, taped in blue if it isn't finished](docs/screenshots/tablet-home.png)
 
-> These screenshots come from a local run in `DEMO_MODE=1`, which is why the AI sheet says
-> it's showing a sample result. The job photos are illustrated stand-ins, and the business
-> and customers are made up.
+A tablet isn't a big phone. With room for two panes, everything that slides over the quote on
+a phone opens **beside** it instead, so the list, the total and the photos stay in view while
+a line is settled, and any other line is one tap away. Home becomes a wall of job photos with
+the price stuck on each one.
+
+It works in both orientations. Half of a split screen, or a phone on its side, gets the phone
+layout, because a number pad wouldn't fit. See `src/client/lib/use-tablet.ts`.
 
 ## What it actually sells
 
@@ -195,10 +174,18 @@ candidate and scores the answers against what a painter would charge for. See
 [eval/README.md](eval/README.md).
 
 ```bash
-npm test          # pricing engine
-npx tsc -b        # typecheck client and worker projects
+npm test          # unit tests: money, room sizes, line rules, saving, sessions, AI output
+npx tsc -b        # typecheck every project
 npm run build
+
+npx playwright install webkit chromium   # once
+npm run test:e2e  # whole flows, in a real browser
 ```
+
+The browser tests build the app and drive it the way a painter would, on a phone, two iPad
+sizes in Safari's engine, an iPad mini squeezed by Safari's own bars, and an Android tablet.
+They run on a throwaway database, and fail on any console error, sideways scroll or control
+too small for a thumb.
 
 ## Money
 
@@ -212,7 +199,7 @@ implementations of money math would eventually give two answers.
 ## Status
 
 Photo to quote works end to end: capture job photos, let the AI find the work, confirm what
-applies, set quantities and prices, share a link, and the customer opens a real document.
+applies, settle quantities and prices, share a link, and the customer opens a real document.
 
 Sign-in is by magic link, with no password to choose or forget. While `DEMO_MODE=1` an
 unauthenticated visitor falls back to a shared demo account, so a painter can still be
