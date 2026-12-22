@@ -151,6 +151,14 @@ test('a new currency reaches unsent quotes and leaves sent ones alone', async ({
   await page.goto(`/q/${sent.publicToken}`)
   await expect(page.getByText('$125.00').first()).toBeVisible()
   await expect(page.getByText('€')).toHaveCount(0)
+
+  // Taken back to edit, it is still in dollars. Saving some other setting must not change that.
+  await page.request.patch(`/api/quotes/${sent.id}`, { data: { status: 'draft' } })
+  await page.goto('/settings')
+  await page.getByLabel('Phone').fill('555 0100')
+  await button(page, 'Save changes').click()
+  await expect(button(page, 'Saved')).toBeVisible()
+  expect((await (await page.request.get(`/api/quotes/${sent.id}`)).json()).currency).toBe('USD')
 })
 
 test('an unknown currency is refused', async ({ page }) => {

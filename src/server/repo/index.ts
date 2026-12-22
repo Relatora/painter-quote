@@ -283,11 +283,16 @@ export async function updateContractor(
         .prepare(`UPDATE contractor SET ${setSql} WHERE id = ?`)
         .bind(...entries.map(([, value]) => value), contractorId),
     ]
-    // A quote nobody has seen yet follows the setting. One that has gone out never does.
+    // A quote nobody has seen yet follows the setting. One that has gone out never does. The
+    // form sends every field each time, so this first checks that the currency really changed.
     if (patch.currency) {
-      statements.push(
+      statements.unshift(
         db
-          .prepare(`UPDATE quote SET currency = ? WHERE contractor_id = ? AND status = 'draft'`)
+          .prepare(
+            `UPDATE quote SET currency = ?1
+              WHERE contractor_id = ?2 AND status = 'draft'
+                AND (SELECT currency FROM contractor WHERE id = ?2) <> ?1`,
+          )
           .bind(patch.currency, contractorId),
       )
     }
