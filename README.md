@@ -165,7 +165,7 @@ price book fills itself in through use.
 | Framework | Hono |
 | Database | Cloudflare D1 |
 | Object storage | Cloudflare R2 |
-| Vision | Gemini Flash behind an adapter |
+| Vision | Cloudflare Workers AI, behind a provider-neutral adapter |
 
 Cloudflare throughout because its free tier permits commercial use and has no cold starts.
 Running cost is zero until there is revenue.
@@ -183,6 +183,16 @@ runtime, so bindings behave as they do in production. No separate wrangler proce
 
 `DEMO_MODE=1` (the default) stubs the vision call, so the whole UI runs with no API key, no
 quota burn, and no network.
+
+Which model reads the photos is configuration. `AI_PROVIDER` selects Workers AI (through
+the Worker's own binding, no key), any OpenAI-compatible endpoint (`AI_BASE_URL` plus an
+`AI_API_KEY` secret), or the demo stub, and `AI_MODEL` names the model. The prompt, the
+output validation and the merging of multi-photo results are shared, so a provider is
+only a transport. All settings are listed in `src/server/ai/index.ts`.
+
+`eval/` holds the photo test that picks the model: it runs real job photos through each
+candidate and scores the answers against what a painter would charge for. See
+[eval/README.md](eval/README.md).
 
 ```bash
 npm test          # pricing engine

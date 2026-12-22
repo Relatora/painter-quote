@@ -29,3 +29,9 @@ dist-ssr
 
 # Vendored third-party design skills — reinstallable, see CLAUDE.md
 .claude/skills/
+
+# Photo test: real job photos, their labels and the results never leave this machine.
+# Only the runner, the resize page, the README and the example cases are committed.
+eval/photos/
+eval/cases.json
+eval/results/

@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  Prepares photos for the photo test exactly as the app prepares an upload.
+
+  Open http://localhost:5173/eval/resize.html while `npm run dev` is running, pick the
+  original photos, and save what it produces into eval/photos/. It runs the app's own
+  prepareImage(): the EXIF rotation is baked into the pixels, the long edge is scaled to
+  1024px, and the result is re-encoded as JPEG with no metadata. That last part also
+  strips the GPS location a phone writes into every photo.
+
+  Development only: Vite serves this file from the project root in dev; it is not part
+  of the production build.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Photo test: prepare photos</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+      li { margin: 0.25rem 0; }
+      .error { color: #b00020; }
+    </style>
+  </head>
+  <body>
+    <h1>Prepare photos for the photo test</h1>
+    <p>
+      Pick the original photos. Each one is rotated, scaled to 1024px and saved as a JPEG
+      with its original name. Save them into <code>eval/photos/</code>.
+    </p>
+    <input id="files" type="file" accept="image/*" multiple />
+    <ul id="log"></ul>
+
+    <script type="module" src="/eval/resize.js"></script>
+  </body>
+</html>

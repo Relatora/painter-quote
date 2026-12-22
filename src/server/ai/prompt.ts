@@ -19,10 +19,27 @@ ABSOLUTE RULES
 
 PRICE BOOK
 
-Map each item to exactly one of the contractor's price book entries by its exact name, or null when nothing fits. Use these names verbatim, do not invent new ones:
+Map each item to exactly one of the contractor's price book entries by its exact name, or to "" (an empty string) when nothing fits. Use these names verbatim, do not invent new ones:
 ${priceBookNames.map((n) => `- ${n}`).join('\n')}
 
 OUTPUT
+
+Reply with a single JSON object and nothing else: no prose before or after it, no code fence. It has exactly these keys:
+
+{
+  "surfaces": [ITEM, ...],
+  "conditions": [ITEM, ...],
+  "uncertainties": ["...", ...]
+}
+
+where every ITEM is an object with exactly these keys:
+
+{
+  "label": "plain contractor language, no numbers",
+  "priceBookName": "an exact name from the price book" | "",
+  "confidence": "high" | "medium" | "low",
+  "reason": "what in the photos or description led here"
+}
 
 - "surfaces": the surfaces to be coated.
 - "conditions": prep work and conditions found. This is the valuable half.
@@ -34,26 +51,38 @@ CONTRACTOR'S DESCRIPTION OF THE JOB
 ${description.trim() || '(none provided)'}`
 }
 
-/** Structured output schema. Matches ScopeAnalysis minus the `demo` flag. */
-export const SCOPE_SCHEMA = {
-  type: 'object',
-  properties: {
-    surfaces: { type: 'array', items: scopeItemSchema() },
-    conditions: { type: 'array', items: scopeItemSchema() },
-    uncertainties: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['surfaces', 'conditions', 'uncertainties'],
-} as const
-
-function scopeItemSchema() {
-  return {
+/**
+ * Structured output schema, built per request.
+ *
+ * Plain JSON Schema with no vendor extensions, so the same object works for every
+ * provider that enforces a schema. `priceBookName` is an enum of this contractor's own
+ * names plus "" for "nothing fits": a provider that constrains decoding to the schema then
+ * cannot invent a name at all. A provider that only promises "some JSON" still gets the
+ * shape from the prompt, and normalize() drops anything that does not match either way.
+ *
+ * Every key is required and no others are allowed, which is what OpenAI-style strict mode
+ * demands; it costs nothing on providers that are less strict.
+ */
+export function buildScopeSchema(priceBookNames: string[]) {
+  const item = {
     type: 'object',
     properties: {
       label: { type: 'string' },
-      priceBookName: { type: 'string', nullable: true },
+      priceBookName: { type: 'string', enum: [...new Set([...priceBookNames, ''])] },
       confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
       reason: { type: 'string' },
     },
-    required: ['label', 'confidence', 'reason'],
+    required: ['label', 'priceBookName', 'confidence', 'reason'],
+    additionalProperties: false,
+  }
+  return {
+    type: 'object',
+    properties: {
+      surfaces: { type: 'array', items: item },
+      conditions: { type: 'array', items: item },
+      uncertainties: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['surfaces', 'conditions', 'uncertainties'],
+    additionalProperties: false,
   }
 }
