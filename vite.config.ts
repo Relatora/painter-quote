@@ -11,7 +11,13 @@ export default defineConfig({
     // Runs the Hono Worker inside the Vite dev server, so `npm run dev` serves the
     // client and the API from one origin with the real Workers runtime (workerd) -
     // no separate `wrangler dev` process, and bindings behave as they do in production.
-    cloudflare(),
+    //
+    // Workers AI has no local simulator, so its binding is always remote, and a remote
+    // binding needs a Cloudflare login before the dev server will start. Leaving remote
+    // bindings off by default keeps `npm run dev` working offline in demo mode. To reach
+    // the real model (the photo test does): `npx wrangler login`, then start with
+    // AI_REMOTE=1. D1 and R2 stay local either way; neither is marked remote.
+    cloudflare({ remoteBindings: process.env.AI_REMOTE === '1' }),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],

@@ -3,7 +3,8 @@ import { getCookie } from 'hono/cookie'
 import type { PublicQuote, QuoteWithItems, Contractor } from '../shared/types'
 import { PHOTO_MAX_BYTES } from '../shared/types'
 import { calculateTotals, lineTotalCents } from '../shared/pricing'
-import { getVisionProvider, VisionError } from './ai'
+import { createProvider, getVisionProvider, resolveAiConfig, VisionError, type AiEnv } from './ai'
+import { SEED_PRICE_BOOK } from './fixtures/seed-price-book'
 import { getEmailSender } from './auth/email'
 import {
   SESSION_COOKIE,
@@ -46,12 +47,22 @@ import {
 export type Bindings = {
   DB: D1Database
   PHOTOS: R2Bucket
+  /** Workers AI. Present when wrangler.jsonc declares it; see src/server/ai. */
+  AI?: Ai
   DEMO_MODE: string
-  AI_TIER: string
   ALLOW_TIER_OVERRIDE: string
+  /** "1" enables /api/dev/* routes, such as the photo test. Set only in .dev.vars. */
+  ALLOW_DEV_ROUTES?: string
   SESSION_SECRET?: string
-  GEMINI_API_KEY?: string
-  GEMINI_MODEL?: string
+  // Which AI reads job photos. Documented in src/server/ai/index.ts.
+  AI_PROVIDER?: string
+  AI_MODEL?: string
+  AI_BASE_URL?: string
+  AI_API_KEY?: string
+  AI_JSON_MODE?: string
+  AI_MAX_IMAGES_PER_CALL?: string
+  AI_MAX_TOKENS?: string
+  AI_EXTRA_BODY?: string
   RESEND_API_KEY?: string
   MAIL_FROM?: string
 }
@@ -96,7 +107,12 @@ async function requireContractor(c: Ctx): Promise<string | null> {
 }
 
 app.get('/api/health', (c) =>
-  c.json({ ok: true, demoMode: c.env.DEMO_MODE === '1', aiTier: c.env.AI_TIER }),
+  c.json({
+    ok: true,
+    demoMode: c.env.DEMO_MODE === '1',
+    // Names the provider, never its key or base URL.
+    aiProvider: c.env.DEMO_MODE === '1' ? 'demo' : (c.env.AI_PROVIDER ?? null),
+  }),
 )
 
 // ---------------------------------------------------------------------------
@@ -454,21 +470,117 @@ app.post('/api/quotes/:id/analyze', async (c) => {
 
   try {
     const provider = getVisionProvider(c.env)
-    const analysis = await provider.analyzeJob({
+    const result = await provider.analyzeJob({
       description,
       photos: fetched.filter((p): p is NonNullable<typeof p> => p !== null),
       priceBookNames: priceBook.map((item) => item.name),
     })
-    return c.json(analysis)
+    // Usage goes to the log, where Workers observability keeps it, not to the client.
+    // It is what turns "the free pool should cover it" into a measured cost per scan.
+    console.log('vision usage', result.provider, result.model, result.calls, result.usage)
+    return c.json(result.analysis)
   } catch (e) {
     if (e instanceof VisionError) {
       console.error('vision failure', e.status, e.detail)
-      // Upstream 4xx are our configuration or quota problem, not the caller's request,
-      // so they surface as 502 with a message the contractor can act on.
-      return c.json({ error: e.message }, 502)
+      // Upstream 4xx are our configuration or quota problem, not the caller's request, so
+      // they surface as 502 with a message the contractor can act on. A missing
+      // configuration is the one 503: the server, not the upstream, is what is wrong.
+      return c.json({ error: e.message }, e.status === 503 ? 503 : 502)
     }
     console.error('vision failure', e)
     return c.json({ error: 'The AI could not read this job.' }, 502)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Photo test (development only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs one scope analysis on uploaded photos, outside any quote, for eval/photo-test.mjs.
+ *
+ * It exists so models can be compared on the same real job photos before one is chosen.
+ * It goes through the same provider code, prompt and photo cap as the analyze route, but
+ * picks the provider from the request or AI_PROVIDER and ignores DEMO_MODE: scoring the
+ * canned demo response would make every model look identical.
+ *
+ * Unauthenticated, so it is off unless ALLOW_DEV_ROUTES is "1", which belongs in
+ * .dev.vars only. Each call spends real AI quota.
+ *
+ * Multipart fields: photos (files, repeatable), description, and optionally
+ * priceBookNames (a JSON array; defaults to the seeded price book), provider, model,
+ * jsonMode, maxImagesPerCall, extraBody. Overrides apply to this request only.
+ */
+app.post('/api/dev/scope', async (c) => {
+  if (c.env.ALLOW_DEV_ROUTES !== '1') return c.json({ error: 'Not found' }, 404)
+
+  const form = await c.req.formData().catch(() => null)
+  if (!form) return c.json({ error: 'Send multipart/form-data.' }, 400)
+
+  const field = (name: string) => {
+    const value = form.get(name)
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined
+  }
+
+  const files = form.getAll('photos').filter((f): f is File => typeof f !== 'string')
+  if (files.length > MAX_PHOTOS_ANALYSED) {
+    return c.json({ error: `At most ${MAX_PHOTOS_ANALYSED} photos, as in the app.` }, 400)
+  }
+  const photos = []
+  for (const file of files) {
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      return c.json({ error: `${file.name}: unsupported type ${file.type || '(none)'}` }, 400)
+    }
+    if (file.size > PHOTO_MAX_BYTES) return c.json({ error: `${file.name}: too large` }, 413)
+    photos.push({ bytes: await file.arrayBuffer(), contentType: file.type })
+  }
+
+  let priceBookNames = SEED_PRICE_BOOK.map((item) => item.name)
+  const namesRaw = field('priceBookNames')
+  if (namesRaw) {
+    try {
+      const parsed: unknown = JSON.parse(namesRaw)
+      if (!Array.isArray(parsed) || !parsed.every((n) => typeof n === 'string')) throw new Error()
+      priceBookNames = parsed
+    } catch {
+      return c.json({ error: 'priceBookNames must be a JSON array of strings.' }, 400)
+    }
+  }
+
+  const env: AiEnv = {
+    ...c.env,
+    AI_PROVIDER: field('provider') ?? c.env.AI_PROVIDER,
+    AI_MODEL: field('model') ?? c.env.AI_MODEL,
+    AI_JSON_MODE: field('jsonMode') ?? c.env.AI_JSON_MODE,
+    AI_MAX_IMAGES_PER_CALL: field('maxImagesPerCall') ?? c.env.AI_MAX_IMAGES_PER_CALL,
+    AI_EXTRA_BODY: field('extraBody') ?? c.env.AI_EXTRA_BODY,
+  }
+
+  const started = Date.now()
+  try {
+    const config = resolveAiConfig(env)
+    if (config.provider === 'demo') {
+      return c.json({ error: 'The photo test needs a real provider, not demo.' }, 400)
+    }
+    const result = await createProvider(config, c.env.AI).analyzeJob({
+      description: field('description') ?? '',
+      photos,
+      priceBookNames,
+    })
+    return c.json({ ok: true, ms: Date.now() - started, jsonMode: config.settings.jsonMode, ...result })
+  } catch (e) {
+    const status = e instanceof VisionError ? e.status : 500
+    return c.json(
+      {
+        ok: false,
+        ms: Date.now() - started,
+        error: e instanceof Error ? e.message : String(e),
+        status,
+        // The raw upstream text is the point of this route when something fails.
+        detail: e instanceof VisionError ? e.detail : undefined,
+      },
+      status === 429 ? 429 : status === 503 ? 503 : 502,
+    )
   }
 })
 

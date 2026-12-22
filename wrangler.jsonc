@@ -32,14 +32,23 @@
     }
   ],
 
+  // Workers AI. No key: it bills the account the Worker runs under, free up to the daily
+  // Neuron allocation. There is no local simulator, so in `npm run dev` it only works as a
+  // remote binding; vite.config.ts leaves that off unless AI_REMOTE=1 (needs wrangler login).
+  "ai": { "binding": "AI" },
+
   "vars": {
-    // 1 = stub the vision call with a canned scope response. No API key or network needed.
+    // 1 = stub the vision call with a canned scope response. No AI, key or network needed.
     "DEMO_MODE": "1",
-    // "free" | "paid": selects which Gemini project key is expected. See src/server/ai.
-    "AI_TIER": "free",
     // Enables the ?tier= subscription override in dev. MUST be "0" in production.
     "ALLOW_TIER_OVERRIDE": "1",
-    // Free tier covers the Flash class. Set here so a model rename is config, not code.
-    "GEMINI_MODEL": "gemini-2.5-flash"
+    // Unauthenticated /api/dev/* routes (the photo test). Turn on in .dev.vars only.
+    "ALLOW_DEV_ROUTES": "0",
+    // Which AI reads job photos: "workers-ai" | "openai-compatible" | "demo". Swapping is
+    // config, not code; see src/server/ai/index.ts for every AI_* setting. AI_API_KEY,
+    // when a provider needs one, is a secret: `npx wrangler secret put AI_API_KEY`.
+    "AI_PROVIDER": "workers-ai",
+    // Provisional until the week-one photo test picks the model (eval/README.md).
+    "AI_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct"
   }
 }

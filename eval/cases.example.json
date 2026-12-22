@@ -1,0 +1,26 @@
+{
+  "_readme": "Copy to eval/cases.json (gitignored) and replace these examples with real jobs. Set passBar BEFORE the first run and do not move it afterwards. Names in expect/optional must be exact price book names. See eval/README.md.",
+  "passBar": {
+    "minRecall": 0.7,
+    "maxWrongFlagRate": 0.2,
+    "maxErrorRate": 0.05,
+    "maxRuleViolations": 0,
+    "maxLowExtrasPerScan": 3
+  },
+  "cases": [
+    {
+      "id": "bath-01",
+      "description": "Repaint small bathroom, walls ceiling and door. Customer mentioned a stain over the shower.",
+      "photos": ["photos/bath-01-a.jpg", "photos/bath-01-b.jpg"],
+      "expect": ["Interior walls", "Ceilings", "Doors", "Caulking", "Priming"],
+      "optional": ["Patch and sand", "Masking and protection", "Trim and baseboard"]
+    },
+    {
+      "id": "ext-01",
+      "description": "Exterior repaint, two storey, siding and trim.",
+      "photos": ["photos/ext-01-a.jpg"],
+      "expect": ["Exterior siding", "Exterior soffit and fascia", "Pressure washing"],
+      "optional": ["Caulking", "Priming", "Masking and protection", "High ceiling / stairwell access"]
+    }
+  ]
+}
