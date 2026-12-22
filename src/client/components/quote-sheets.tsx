@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Quote, QuoteStatus } from '../../shared/types'
-import { formatCents } from '../../shared/pricing'
+import { useMoney } from './money'
 import { Button, ButtonLink, CheckIcon, Field, Sheet, ShareIcon, TrashIcon } from './ui'
 
 export function DetailsSheet({
@@ -73,6 +73,7 @@ export function SendSheet({
   onClose: () => void
   onSent: (message: string) => void
 }) {
+  const money = useMoney()
   const [copyFailed, setCopyFailed] = useState(false)
   const url = `${window.location.origin}/q/${quote.publicToken}`
   const firstName = quote.customerName?.trim().split(/\s+/)[0]
@@ -102,7 +103,7 @@ export function SendSheet({
     <Sheet open={open} onClose={onClose} title={firstName ? `Send to ${firstName}` : 'Send this quote'}>
       <div className="px-5 pb-2">
         <p className="text-base text-body">{quote.title}</p>
-        <p className="sign tabular mt-1 text-[2.75rem]">{formatCents(totalCents)}</p>
+        <p className="sign tabular mt-1 text-[2.75rem]">{money(totalCents)}</p>
 
         {saveFailed ? (
           <div className="mt-5">

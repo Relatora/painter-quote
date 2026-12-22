@@ -1,10 +1,14 @@
+import { CURRENCIES } from './types'
 import { describe, it, expect } from 'vitest'
 import {
   roundCents,
   lineTotalCents,
   applyCoats,
   calculateTotals,
+  currencySymbol,
   formatCents,
+  formatCentsBeside,
+  formatSum,
   parsePriceToCents,
 } from './pricing'
 
@@ -168,15 +172,15 @@ describe('calculateTotals', () => {
     expect(totals.minimumAdjustmentCents).toBe(0)
     expect(totals.taxCents).toBe(11_620)
     expect(totals.totalCents).toBe(152_470)
-    expect(formatCents(totals.totalCents)).toBe('$1,524.70')
+    expect(formatCents(totals.totalCents, 'USD')).toBe('$1,524.70')
   })
 })
 
 describe('formatCents', () => {
   it('formats with a thousands separator and two decimals', () => {
-    expect(formatCents(137_099)).toBe('$1,370.99')
-    expect(formatCents(0)).toBe('$0.00')
-    expect(formatCents(5)).toBe('$0.05')
+    expect(formatCents(137_099, 'USD')).toBe('$1,370.99')
+    expect(formatCents(0, 'USD')).toBe('$0.00')
+    expect(formatCents(5, 'USD')).toBe('$0.05')
   })
 })
 
@@ -196,5 +200,34 @@ describe('parsePriceToCents', () => {
   it('does not lose a cent on a value floating point represents poorly', () => {
     expect(parsePriceToCents('1.15')).toBe(115)
     expect(parsePriceToCents('8.29')).toBe(829)
+  })
+})
+
+describe('currencies', () => {
+  it('writes each one with its own short symbol and two decimals', () => {
+    expect(CURRENCIES.map((c) => formatCents(123_456, c))).toEqual([
+      '$1,234.56',
+      '$1,234.56',
+      '£1,234.56',
+      '€1,234.56',
+      '$1,234.56',
+      '$1,234.56',
+    ])
+    expect(currencySymbol('GBP')).toBe('£')
+  })
+
+  it('names the dollar only when it is not the painter’s own', () => {
+    expect(formatCentsBeside(500, 'CAD', 'CAD')).toBe('$5.00')
+    expect(formatCentsBeside(500, 'USD', 'CAD')).toBe('$5.00 USD')
+    expect(formatCentsBeside(500, 'EUR', 'CAD')).toBe('€5.00')
+  })
+
+  it('never adds two currencies together', () => {
+    const quotes = [
+      { totalCents: 100, currency: 'USD' },
+      { totalCents: 250, currency: 'CAD' },
+      { totalCents: 50, currency: 'CAD' },
+    ] as const
+    expect(formatSum([...quotes], 'CAD')).toBe('$3.00 + $1.00 USD')
   })
 })

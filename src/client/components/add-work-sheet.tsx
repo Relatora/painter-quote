@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { PriceBookItem } from '../../shared/types'
 import { CATEGORY_LABEL, CATEGORY_ORDER, UNIT_LABEL } from '../../shared/types'
-import { formatCents } from '../../shared/pricing'
 import type { DraftItem } from '../lib/draft'
+import { useMoney } from './money'
 import { Button, PlusIcon, Sheet } from './ui'
 
 /** The price book, as a list to tap through. It stays open so several can be added. */
@@ -21,6 +21,7 @@ export function AddWorkSheet({
   onPick: (entry: PriceBookItem) => void
   onCustom: (name: string) => void
 }) {
+  const money = useMoney()
   const [search, setSearch] = useState('')
   const wanted = search.trim().toLowerCase()
   const matches = priceBook.filter(
@@ -64,7 +65,7 @@ export function AddWorkSheet({
                       <span className="min-w-0 flex-1">
                         <span className="block text-[1.0625rem] font-semibold">{entry.name}</span>
                         <span className="tabular block text-[0.9375rem] text-body">
-                          {formatCents(entry.unitPriceCents)}
+                          {money(entry.unitPriceCents)}
                           {UNIT_LABEL[entry.unitType] && ` / ${UNIT_LABEL[entry.unitType]}`}
                           {count > 0 && (
                             <strong className="ml-2 font-bold text-ink">

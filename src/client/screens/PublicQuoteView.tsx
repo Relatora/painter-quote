@@ -15,7 +15,8 @@ const formatDate = (iso: string) =>
  * This is the only surface a homeowner ever sees, and it has to read as something a real
  * business sent, not as an app screen. The painter's name leads, the price follows at once
  * because that is what was asked for, and the detail behind it comes after. No tape here:
- * tape means unsettled, and nothing on a sent quote is.
+ * tape means unsettled, and nothing on a sent quote is. Always light, whatever the painter
+ * chose for the app: it is a document, and the customer has no switch.
  */
 export default function PublicQuoteView() {
   const { token = '' } = useParams()
@@ -90,7 +91,7 @@ export default function PublicQuoteView() {
               {quote.jobAddress}
             </p>
           )}
-          <p className="sign tabular mt-6 text-[3.25rem] sm:text-[4rem]">{formatCents(totals.totalCents)}</p>
+          <p className="sign tabular mt-6 text-[3.25rem] sm:text-[4rem]">{formatCents(totals.totalCents, quote.currency)}</p>
           <p className="mt-2 text-base text-body">
             {totals.taxCents > 0 && 'Tax included. '}
             Quote {quote.quoteNumber}, {formatDate(quote.createdAt)}.
@@ -151,11 +152,11 @@ export default function PublicQuoteView() {
                     {item.description && <p className="mt-0.5 text-[0.9375rem] text-body">{item.description}</p>}
                     {item.unitType !== 'flat' && (
                       <p className="tabular mt-0.5 text-[0.9375rem] text-body">
-                        {item.quantity.toLocaleString('en-US')} {UNIT_LABEL[item.unitType]} at {formatCents(item.unitPriceCents)}
+                        {item.quantity.toLocaleString('en-US')} {UNIT_LABEL[item.unitType]} at {formatCents(item.unitPriceCents, quote.currency)}
                       </p>
                     )}
                   </div>
-                  <span className="tabular shrink-0 text-[1.0625rem]">{formatCents(item.lineTotalCents)}</span>
+                  <span className="tabular shrink-0 text-[1.0625rem]">{formatCents(item.lineTotalCents, quote.currency)}</span>
                 </li>
               ))}
             </ul>
@@ -163,14 +164,14 @@ export default function PublicQuoteView() {
         ))}
 
         <dl className="print-avoid-break mt-7 space-y-2">
-          <Row label="Subtotal" value={totals.subtotalCents} />
+          <Row label="Subtotal" value={formatCents(totals.subtotalCents, quote.currency)} />
           {totals.minimumAdjustmentCents > 0 && (
-            <Row label="Minimum job charge" value={totals.minimumAdjustmentCents} />
+            <Row label="Minimum job charge" value={formatCents(totals.minimumAdjustmentCents, quote.currency)} />
           )}
-          {totals.taxCents > 0 && <Row label="Tax" value={totals.taxCents} />}
+          {totals.taxCents > 0 && <Row label="Tax" value={formatCents(totals.taxCents, quote.currency)} />}
           <div className="flex items-baseline justify-between border-t-2 border-ink pt-3">
             <dt className="text-xl font-bold">Total</dt>
-            <dd className="sign tabular text-[1.875rem]">{formatCents(totals.totalCents)}</dd>
+            <dd className="sign tabular text-[1.875rem]">{formatCents(totals.totalCents, quote.currency)}</dd>
           </div>
         </dl>
 
@@ -195,11 +196,11 @@ export default function PublicQuoteView() {
   )
 }
 
-function Row({ label, value }: { label: string; value: number }) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between text-[1.0625rem]">
       <dt className="text-body">{label}</dt>
-      <dd className="tabular">{formatCents(value)}</dd>
+      <dd className="tabular">{value}</dd>
     </div>
   )
 }

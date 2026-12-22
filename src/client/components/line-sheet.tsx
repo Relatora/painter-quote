@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { UNIT_LABEL } from '../../shared/types'
-import { formatCents, lineTotalCents, parsePriceToCents } from '../../shared/pricing'
+import { currencySymbol, formatCents, lineTotalCents, parsePriceToCents } from '../../shared/pricing'
 import { lineIssues } from '../../shared/lines'
 import type { DraftItem } from '../lib/draft'
+import { useCurrency } from './money'
 import { Button, DeleteKeyIcon, Sheet, TrashIcon } from './ui'
 import { Tape, prefersReducedMotion } from './tape'
 
@@ -98,6 +99,8 @@ function LineForm({
   const done = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(done.current), [])
 
+  const currency = useCurrency()
+  const symbol = currencySymbol(currency)
   const unit = UNIT_LABEL[item.unitType]
   const isFlat = item.unitType === 'flat'
   const quantityValue = toQuantity(quantity)
@@ -150,7 +153,7 @@ function LineForm({
       if (blocked) return unit && unit !== 'ea' ? `Enter the ${unit}` : 'Enter the quantity'
       if (!settled.price || initial.quantity) return `Set ${quantityValue} ${unit}`
     } else if (!settled.price) {
-      return `${cents === item.unitPriceCents && cents > 0 ? 'Keep' : 'Set'} $${priceText(cents)}`
+      return `${cents === item.unitPriceCents && cents > 0 ? 'Keep' : 'Set'} ${symbol}${priceText(cents)}`
     }
     return position ? 'Next' : 'Done'
   }
@@ -200,7 +203,7 @@ function LineForm({
             active={field === 'price' && !leaving}
             taped={!settled.price}
             onSelect={() => focusField('price')}
-            value={`$${price || '0'}`}
+            value={`${symbol}${price || '0'}`}
             unit={unit && `/ ${unit}`}
           />
         </div>
@@ -221,7 +224,7 @@ function LineForm({
             <span>Line total</span>
           )}
           <strong className="tabular text-xl font-bold" aria-live="polite">
-            {formatCents(lineTotalCents({ quantity: quantityValue, unitPriceCents: cents }))}
+            {formatCents(lineTotalCents({ quantity: quantityValue, unitPriceCents: cents }), currency)}
           </strong>
         </div>
       </div>

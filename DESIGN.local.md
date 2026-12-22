@@ -36,6 +36,22 @@ the user already works by.
 
 The code is `components/tape.tsx`; what counts as unsettled is `shared/lines.ts`.
 
+## Dark mode
+
+Light is the default and the app never follows the phone's own setting, because of the
+sunlight above. Dark is a choice in Settings, for evenings and dim rooms, kept per device.
+
+- **Only the colour tokens change**, in one block in `index.css`. Ink still commits and blue
+  still means unsettled. Never write a raw colour in a component.
+- **The customer's quote is always light**, and so is anything printed. It is a document, and
+  the customer has no switch.
+
+## Currency
+
+The setting is the default. Each quote keeps its own copy, like its tax rate, so a sent quote
+never changes. Unsent quotes follow the setting. Amounts are never converted or added across
+currencies.
+
 ## Tablets
 
 A tablet has room for two things at once, so it stops hiding the quote.

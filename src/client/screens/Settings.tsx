@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Contractor } from '../../shared/types'
+import { CURRENCIES, CURRENCY_LABEL, type Contractor } from '../../shared/types'
 import { parsePriceToCents, formatCents } from '../../shared/pricing'
 import { api, ApiError, type AuthState } from '../lib/api'
 import {
   BackIcon,
   Button,
+  Choice,
   ButtonLink,
   ErrorNote,
   Field,
   IconLink,
   LoadingBlock,
+  SelectField,
 } from '../components/ui'
+import { currentTheme, setTheme, type Theme } from '../lib/theme'
 import { toast } from '../components/toast'
 
 export default function Settings() {
@@ -18,6 +21,7 @@ export default function Settings() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [theme, setShownTheme] = useState<Theme>(currentTheme)
   const [auth, setAuth] = useState<AuthState | null>(null)
 
   // Held as text so a half typed value like "8." does not get coerced mid keystroke.
@@ -58,6 +62,7 @@ export default function Settings() {
         email: contractor.email,
         phone: contractor.phone,
         address: contractor.address,
+        currency: contractor.currency,
         quoteTerms: contractor.quoteTerms,
         // Percent in, basis points out. 8.25 becomes 825.
         taxRateBps: Number.isFinite(taxPercent) ? Math.round(taxPercent * 100) : 0,
@@ -84,7 +89,27 @@ export default function Settings() {
           </IconLink>
         </div>
       </header>
-      <h1 className="sign mx-auto w-full max-w-2xl px-5 pb-6 text-[2rem]">Your business</h1>
+      <h1 className="sign mx-auto w-full max-w-2xl px-5 pb-6 text-[2rem]">Settings</h1>
+
+      {/* Takes effect at once and stays on this device, so it is not part of the form. */}
+      <section className="mx-auto w-full max-w-2xl px-5 pb-9">
+        <h2 className="sign mb-3 text-[1.5625rem]">Appearance</h2>
+        <Choice
+          label="Appearance"
+          value={theme}
+          options={[
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+          onChange={(next) => {
+            setTheme(next)
+            setShownTheme(next)
+          }}
+        />
+        <p className="mt-2 text-[0.9375rem] text-body">
+          Light is easier to read outdoors. Your customers always see a light quote.
+        </p>
+      </section>
 
       {error && (
         <div className="mx-auto w-full max-w-2xl">
@@ -96,6 +121,7 @@ export default function Settings() {
       {contractor && (
         <>
           <section className="mx-auto w-full max-w-2xl gap-5 space-y-5 px-5 pb-9 tab:grid tab:grid-cols-2 tab:space-y-0">
+            <h2 className="sign text-[1.5625rem] tab:col-span-2">Your business</h2>
             <Field
               label="Company name"
               value={contractor.companyName}
@@ -137,6 +163,13 @@ export default function Settings() {
 
           <section className="mx-auto w-full max-w-2xl gap-5 space-y-5 px-5 pb-9 tab:grid tab:grid-cols-2 tab:space-y-0">
             <h2 className="sign text-[1.5625rem] tab:col-span-2">Pricing</h2>
+            <SelectField
+              label="Currency"
+              value={contractor.currency}
+              options={CURRENCIES.map((value) => ({ value, label: CURRENCY_LABEL[value] }))}
+              onChange={(currency) => set({ currency })}
+              hint="For new quotes and any you have not sent. Your prices keep their numbers: nothing is converted."
+            />
             <Field
               label="Sales tax rate"
               value={taxText}
@@ -159,7 +192,7 @@ export default function Settings() {
               placeholder="250.00"
               hint={
                 contractor.jobMinimumCents > 0
-                  ? `Quotes below ${formatCents(contractor.jobMinimumCents)} are topped up to it.`
+                  ? `Quotes below ${formatCents(contractor.jobMinimumCents, contractor.currency)} are topped up to it.`
                   : 'Small jobs will not be topped up while this is 0.'
               }
             />

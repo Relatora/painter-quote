@@ -1,5 +1,6 @@
 import type {
   Contractor,
+  Currency,
   PriceBookItem,
   Quote,
   QuoteLineItem,
@@ -49,6 +50,7 @@ function toContractor(r: any): Contractor {
     phone: r.phone,
     address: r.address,
     logoKey: r.logo_key,
+    currency: r.currency as Currency,
     taxRateBps: r.tax_rate_bps,
     jobMinimumCents: r.job_minimum_cents,
     quoteTerms: r.quote_terms,
@@ -88,6 +90,7 @@ function toQuote(r: any): Quote {
     status: r.status as QuoteStatus,
     notes: r.notes,
     terms: r.terms,
+    currency: r.currency as Currency,
     taxRateBps: r.tax_rate_bps,
     jobMinimumCents: r.job_minimum_cents,
     publicToken: r.public_token,
@@ -244,6 +247,7 @@ export type ContractorPatch = Partial<
     | 'email'
     | 'phone'
     | 'address'
+    | 'currency'
     | 'taxRateBps'
     | 'jobMinimumCents'
     | 'quoteTerms'
@@ -257,6 +261,7 @@ const CONTRACTOR_COLUMNS: Record<keyof ContractorPatch, string> = {
   email: 'email',
   phone: 'phone',
   address: 'address',
+  currency: 'currency',
   taxRateBps: 'tax_rate_bps',
   jobMinimumCents: 'job_minimum_cents',
   quoteTerms: 'quote_terms',
@@ -273,10 +278,25 @@ export async function updateContractor(
     const setSql = entries
       .map(([key]) => `${CONTRACTOR_COLUMNS[key as keyof ContractorPatch]} = ?`)
       .join(', ')
-    await db
-      .prepare(`UPDATE contractor SET ${setSql} WHERE id = ?`)
-      .bind(...entries.map(([, value]) => value), contractorId)
-      .run()
+    const statements = [
+      db
+        .prepare(`UPDATE contractor SET ${setSql} WHERE id = ?`)
+        .bind(...entries.map(([, value]) => value), contractorId),
+    ]
+    // A quote nobody has seen yet follows the setting. One that has gone out never does. The
+    // form sends every field each time, so this first checks that the currency really changed.
+    if (patch.currency) {
+      statements.unshift(
+        db
+          .prepare(
+            `UPDATE quote SET currency = ?1
+              WHERE contractor_id = ?2 AND status = 'draft'
+                AND (SELECT currency FROM contractor WHERE id = ?2) <> ?1`,
+          )
+          .bind(patch.currency, contractorId),
+      )
+    }
+    await db.batch(statements)
   }
   const updated = await findContractorById(db, contractorId)
   if (!updated) throw new Error('Contractor vanished during update')
@@ -407,9 +427,9 @@ export async function createQuote(
       .prepare(
         `INSERT INTO quote
            (id, contractor_id, quote_number, title, customer_name, customer_email,
-            customer_phone, job_address, status, notes, terms, tax_rate_bps,
+            customer_phone, job_address, status, notes, terms, currency, tax_rate_bps,
             job_minimum_cents, public_token, created_at, updated_at, expires_at)
-         VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL, 'draft', NULL, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL, 'draft', NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -419,6 +439,7 @@ export async function createQuote(
         // Terms and rates are snapshotted so a sent quote never changes retroactively
         // because the contractor later edited a setting.
         contractor.quoteTerms ?? DEFAULT_TERMS,
+        contractor.currency,
         contractor.taxRateBps,
         contractor.jobMinimumCents,
         newPublicToken(),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Contractor, QuoteStatus, QuoteSummary } from '../../shared/types'
-import { formatCents } from '../../shared/pricing'
+import type { Contractor, Currency, QuoteStatus, QuoteSummary } from '../../shared/types'
+import { formatCentsBeside, formatSum } from '../../shared/pricing'
 import { api, ApiError, photoUrl } from '../lib/api'
 import { Tape } from '../components/tape'
 import {
@@ -56,6 +56,8 @@ export default function QuoteList() {
     }
   }
 
+  const own = contractor?.currency ?? 'USD'
+
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="pt-safe">
@@ -73,7 +75,7 @@ export default function QuoteList() {
                 </Button>
               </div>
             )}
-            <IconLink to="/settings" label="Your business settings">
+            <IconLink to="/settings" label="Settings">
               <SettingsIcon className="h-7 w-7" />
             </IconLink>
           </div>
@@ -97,16 +99,15 @@ export default function QuoteList() {
         {GROUPS.map(({ status, label }) => {
           const group = quotes?.filter((q) => q.status === status) ?? []
           if (group.length === 0) return null
-          const total = group.reduce((sum, q) => sum + q.totalCents, 0)
           return (
             <section key={status} className="mb-8 tab:mb-12">
               <h2 className="flex items-baseline justify-between gap-4 px-5 pb-2 text-[1.1875rem] font-bold tab:pb-3 tab:text-[1.375rem]">
                 {label}
-                <span className="tabular">{formatCents(total)}</span>
+                <span className="tabular text-right">{formatSum(group, own)}</span>
               </h2>
               <ul className="tab:grid tab:gap-x-5 tab:gap-y-8 tab:px-5 tab:max-lg:grid-cols-2 lg:grid-cols-3">
                 {group.map((quote) => (
-                  <QuoteRow key={quote.id} quote={quote} />
+                  <QuoteRow key={quote.id} quote={quote} own={own} />
                 ))}
               </ul>
             </section>
@@ -132,9 +133,9 @@ export default function QuoteList() {
  * A row on a phone, where the list has to be quick to scan. On a tablet, a photo of the job
  * with its price stuck to it: the picture is what a painter remembers a job by.
  */
-function QuoteRow({ quote }: { quote: QuoteSummary }) {
+function QuoteRow({ quote, own }: { quote: QuoteSummary; own: Currency }) {
   const unfinished = quote.status !== 'declined' && quote.unfinishedCount > 0
-  const amount = quote.itemCount === 0 ? 'No work yet' : formatCents(quote.totalCents)
+  const amount = quote.itemCount === 0 ? 'No work yet' : formatCentsBeside(quote.totalCents, quote.currency, own)
 
   return (
     <li className="border-t border-line tab:border-0">

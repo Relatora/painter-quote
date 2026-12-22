@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { PriceBookItem, ScopeAnalysis, ScopeItem } from '../../shared/types'
 import { UNIT_LABEL } from '../../shared/types'
-import { formatCents } from '../../shared/pricing'
 import { entryToAdd, type DraftItem } from '../lib/draft'
+import { useMoney } from './money'
 import { Button, CheckIcon, Sheet } from './ui'
 
 /** What the AI found, prep first: that is the work painters forget to charge for. */
@@ -21,6 +21,7 @@ export function ScopeSheet({
   onClose: () => void
   onAccept: (accepted: ScopeItem[]) => void
 }) {
+  const money = useMoney()
   // Only high confidence starts selected. Anything the model is unsure about must be a
   // deliberate tap, so nothing uncertain reaches a customer's quote by default.
   const [selected, setSelected] = useState<Set<ScopeItem>>(new Set())
@@ -72,7 +73,7 @@ export function ScopeSheet({
               <span className="text-[1.0625rem] font-semibold">{item.label}</span>
               {entry && (
                 <span className="tabular shrink-0 text-[0.9375rem]">
-                  {formatCents(entry.unitPriceCents)}
+                  {money(entry.unitPriceCents)}
                   {UNIT_LABEL[entry.unitType] && ` / ${UNIT_LABEL[entry.unitType]}`}
                 </span>
               )}

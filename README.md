@@ -127,6 +127,21 @@ the price stuck on each one.
 It works in both orientations. Half of a split screen, or a phone on its side, gets the phone
 layout, because a number pad wouldn't fit. See `src/client/lib/use-tablet.ts`.
 
+## Light, dark and currency
+
+![Settling a line on an iPad in dark mode](docs/screenshots/tablet-dark.png)
+
+Both are in Settings, behind the gear on the home screen.
+
+**Light is the default, and the app never follows the phone's own setting**, because a dark
+screen is hard to read in the sun. Dark is there for evenings, and each device remembers its own
+choice. The customer's quote, and anything printed, is always light.
+
+**Currency** can be US, Canadian, Australian or New Zealand dollars, pounds or euros. Each
+quote keeps its own copy, so changing the setting updates quotes that haven't been sent and
+never one a customer already has. Amounts aren't converted, and two currencies are never added
+together.
+
 ## What it actually sells
 
 Not "an app that formats your quote nicely." Painters lose money by **under scoping prep**:

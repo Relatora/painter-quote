@@ -89,7 +89,7 @@ const SIZES = {
 
 const VARIANTS = {
   primary: 'bg-ink text-canvas active:bg-body',
-  tape: 'bg-tape text-canvas active:bg-tape-pressed',
+  tape: 'bg-tape text-white active:bg-tape-pressed',
   secondary: 'bg-canvas text-ink border-2 border-ink active:bg-plaster-pressed',
   danger: 'bg-canvas text-alert border-2 border-alert active:bg-plaster-pressed',
 } as const
@@ -262,6 +262,87 @@ export function Field({
         </p>
       )}
     </div>
+  )
+}
+
+/** The phone's own picker, which is easier to hit than any list drawn here. */
+export function SelectField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  hint,
+}: {
+  label: string
+  value: T
+  options: Array<{ value: T; label: string }>
+  onChange: (v: T) => void
+  hint?: string
+}) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-base font-semibold">
+        {label}
+      </label>
+      <div className="relative">
+        <select
+          id={id}
+          value={value}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          onChange={(e) => onChange(e.target.value as T)}
+          className={`${FIELD_CLASS} appearance-none pr-12`}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronIcon className="pointer-events-none absolute top-1/2 right-3.5 h-6 w-6 -translate-y-1/2 rotate-90" />
+      </div>
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1.5 text-[0.9375rem] text-body">
+          {hint}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Two or three choices, all in view. Real radio buttons underneath, so arrow keys work. */
+export function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: Array<{ value: T; label: string }>
+  onChange: (v: T) => void
+}) {
+  const name = useId()
+  return (
+    <fieldset className="flex gap-1.5 rounded-[var(--radius-control)] bg-plaster p-1.5">
+      <legend className="sr-only">{label}</legend>
+      {options.map((option) => (
+        <label
+          key={option.value}
+          className="relative flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-[4px] text-[1.0625rem] font-semibold transition-colors select-none active:bg-plaster-pressed has-checked:bg-ink has-checked:text-canvas has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
+        >
+          <input
+            type="radio"
+            name={name}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+            className="absolute inset-0 h-full w-full cursor-pointer appearance-none focus-visible:outline-none"
+          />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
   )
 }
 
