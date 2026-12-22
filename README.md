@@ -11,6 +11,18 @@ try to be a contractor management platform.
 The screens here are from the running app in `DEMO_MODE=1`, so the AI step returns a sample
 result. The photos are illustrated stand-ins, and the business and customers are made up.
 
+## Watch it
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://youtu.be/YYbrPnLfbTI"><img src="docs/videos/demo.jpg" alt="The demo video, 1 minute 33 seconds"></a><br><b>The demo</b> (1:33)<br>A bathroom job from photos to a finished quote, on a phone and an iPad.</td>
+<td width="50%" valign="top"><a href="https://youtu.be/6K917kHWmXM"><img src="docs/videos/how-its-built.jpg" alt="The how it's built video, 2 minutes 9 seconds"></a><br><b>How it's built</b> (2:09)<br>Seven short stops through the code, with real excerpts and line numbers.</td>
+</tr>
+</table>
+
+To watch offline, download the MP4s and `.srt` captions from the
+[v0.6.0 release](https://github.com/Relatora/painter-quote/releases/tag/v0.6.0).
+
 ## The idea: painter's tape
 
 Blue tape means *not settled yet*. It covers every quantity and price the painter hasn't
