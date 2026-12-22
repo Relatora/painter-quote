@@ -184,12 +184,14 @@ app.get('/auth/callback', async (c) => {
     return c.redirect('/signin?error=link', 302)
   }
 
-  // Burn the token before issuing the session, so a double-tapped link cannot mint two.
-  await c.env.DB.prepare(
+  // Burn the token before issuing the session. Two taps can both get past the check above, so
+  // the update decides: only the one that actually changed the row goes on.
+  const burned = await c.env.DB.prepare(
     'UPDATE login_token SET used_at = ? WHERE token_hash = ? AND used_at IS NULL',
   )
     .bind(now, tokenHash)
     .run()
+  if (burned.meta.changes !== 1) return c.redirect('/signin?error=link', 302)
 
   const existing = await findContractorByEmail(c.env.DB, row.email)
   const contractor = existing ?? (await createContractor(c.env.DB, newId(), row.email))

@@ -9,7 +9,10 @@
   // index.html so the SPA router owns them. API routes are matched by the Worker first.
   "assets": {
     "directory": "./dist/client",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Without this, any page navigation is answered with the app shell and never reaches the
+    // Worker, so tapping an emailed sign-in link opened the app without signing anyone in.
+    "run_worker_first": ["/api/*", "/auth/*"]
   },
 
   "observability": { "enabled": true },
