@@ -37,8 +37,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Never cache the API. A stale quote total is worse than an offline error.
-        navigateFallbackDenylist: [/^\/api\//],
+        // Never cache the API. A stale quote total is worse than an offline error. Sign-in
+        // links belong to the Worker too: answering one from the cache would sign nobody in.
+        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
       },
     }),
   ],

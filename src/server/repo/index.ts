@@ -223,7 +223,16 @@ export async function createContractor(
 /** Ensures the demo contractor exists. Only reachable while DEMO_MODE is on. */
 export async function ensureDemoContractor(db: D1Database): Promise<Contractor> {
   const existing = await findContractorById(db, DEMO_CONTRACTOR_ID)
-  return existing ?? createContractor(db, DEMO_CONTRACTOR_ID, null)
+  if (existing) return existing
+  try {
+    return await createContractor(db, DEMO_CONTRACTOR_ID, null)
+  } catch (e) {
+    // The home screen makes several requests at once, so on an empty database they race to
+    // create this row. Losing that race is fine as long as someone won it.
+    const winner = await findContractorById(db, DEMO_CONTRACTOR_ID)
+    if (winner) return winner
+    throw e
+  }
 }
 
 export type ContractorPatch = Partial<
