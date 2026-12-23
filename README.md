@@ -22,7 +22,8 @@ result. The photos are illustrated stand-ins, and the business and customers are
 
 Both are on YouTube, or play them in order as a [playlist](https://www.youtube.com/playlist?list=PLD-DoxCDWq_g).
 To watch offline, download the MP4s and `.srt` captions from the
-[v0.6.0 release](https://github.com/Relatora/painter-quote/releases/tag/v0.6.0).
+[v0.6.0 release](https://github.com/Relatora/painter-quote/releases/tag/v0.6.0). They were recorded
+on that version, so they don't show [dark mode or the currency setting](#light-dark-and-currency).
 
 ## The idea: painter's tape
 
@@ -212,8 +213,8 @@ npm run test:e2e  # whole flows, in a real browser
 
 The browser tests build the app and drive it the way a painter would, on a phone, two iPad
 sizes in Safari's engine, an iPad mini squeezed by Safari's own bars, and an Android tablet.
-They run on a throwaway database, and fail on any console error, sideways scroll or control
-too small for a thumb.
+They run on a throwaway database, and fail on any console error, sideways scroll, control too
+small for a thumb, or text too faint to read in light or dark mode.
 
 ## Money
 
@@ -228,6 +229,8 @@ implementations of money math would eventually give two answers.
 
 Photo to quote works end to end: capture job photos, let the AI find the work, confirm what
 applies, settle quantities and prices, share a link, and the customer opens a real document.
+The latest version is [v0.7.0](https://github.com/Relatora/painter-quote/releases/tag/v0.7.0),
+which added dark mode and six currencies.
 
 Sign-in is by magic link, with no password to choose or forget. While `DEMO_MODE=1` an
 unauthenticated visitor falls back to a shared demo account, so a painter can still be
