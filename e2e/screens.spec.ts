@@ -19,7 +19,7 @@ async function fits(page: Page) {
 }
 
 test('every screen fits', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/quotes')
   await expect(page.getByText('Quote your first job')).toBeVisible()
   await fits(page)
   await newQuote(page, 'A long job title that has to wrap somewhere sensible, upstairs')
@@ -37,7 +37,7 @@ test('every screen fits', async ({ page }) => {
     await button(page, close).first().click()
   }
   await saved(page)
-  await page.goto('/')
+  await page.goto('/quotes')
   await expect(page.getByRole('link', { name: /A long job title/ })).toBeVisible()
   await fits(page)
   await page.goto('/settings')
@@ -75,7 +75,7 @@ test('deleting a quote asks first and ends its link', async ({ page }) => {
   await button(page, 'Delete quote').click()
   await page.getByText(/can’t be undone/).waitFor()
   await button(page, 'Delete quote').click()
-  await page.waitForURL('/')
+  await page.waitForURL('/quotes')
   await expect(page.getByRole('link', { name: /Mistake/ })).toHaveCount(0)
   expect((await page.request.get(`/api/public/${publicToken}`)).status()).toBe(404)
 })
@@ -85,7 +85,7 @@ test('a sign-in link works once', async ({ page, browser }) => {
   const { devLink } = await (await page.request.post('/api/auth/request', { data: { email } })).json()
   const mine = await browser.newPage()
   await mine.goto(devLink)
-  await expect(mine).toHaveURL(/\/$/)
+  await expect(mine).toHaveURL(/\/quotes$/)
   const theirs = await browser.newPage()
   await theirs.goto(devLink)
   await expect(theirs).toHaveURL(/signin\?error=link/)

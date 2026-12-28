@@ -1,0 +1,198 @@
+/* ---------------------------------------------------------------------------
+   The painted wall. Loaded with the website only.
+   --------------------------------------------------------------------------- */
+
+.wall {
+  position: relative;
+  height: clamp(21rem, 60svh, 44rem);
+  user-select: none;
+  /* Bare, primed plaster: patches a shade apart, waiting for paint. */
+  background:
+    radial-gradient(38% 30% at 82% 24%, #fff 40%, transparent 72%),
+    radial-gradient(30% 36% at 14% 78%, #fbfcfb 40%, transparent 74%),
+    #e9ebea;
+}
+.wall[data-stage='bare'] {
+  cursor: grab;
+}
+.wall[data-stage='bare']:active {
+  cursor: none;
+}
+.wall-type {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  overflow: hidden; /* letters fall down the wall, not over the words below it */
+  pointer-events: none;
+  perspective: 1100px;
+}
+@media (min-width: 40rem) {
+  .wall-type {
+    padding: 0 2rem;
+  }
+}
+.wall-letters {
+  font-weight: 860;
+  font-stretch: 116%;
+  font-size: min(13.4vw, 27svh, 15.5rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  transform-style: preserve-3d;
+}
+@media (max-width: 40rem) {
+  .wall-letters {
+    font-size: min(18.7vw, 16svh);
+    line-height: 0.94;
+  }
+  .wall-part {
+    display: block;
+  }
+}
+.wall-taped {
+  color: transparent;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 4px, rgb(0 0 0 / 0.07) 4px 5px, transparent 5px 9px),
+    var(--color-tape);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.glyph {
+  position: relative;
+  display: inline-block;
+  transform-style: preserve-3d;
+}
+.glyph-bare {
+  color: #fff;
+  visibility: hidden;
+}
+.glyph-lift,
+.glyph-front,
+.glyph-back {
+  position: absolute;
+  inset: 0;
+}
+.glyph-lift {
+  visibility: hidden;
+  transform-style: preserve-3d;
+  transform-origin: 0% 100%;
+}
+/* Tape under wet paint: the same colour, with just enough edge to know it's there. */
+.glyph-front {
+  color: var(--wet);
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.28),
+    1px 2px 1px rgb(0 0 0 / 0.34);
+}
+/* The sticky side, seen as each letter comes away. */
+.glyph-back {
+  color: var(--color-tape);
+  transform: rotateX(180deg);
+  opacity: 0;
+}
+.wall[data-stage='painting'] .glyph[data-covered] .glyph-lift,
+.wall[data-stage='peeling'] .glyph-lift {
+  visibility: visible;
+}
+.wall[data-stage='peeling'] .glyph-bare,
+.wall[data-stage='bare'] .glyph-bare {
+  visibility: visible;
+}
+.wall[data-stage='peeling'] .glyph-lift {
+  animation: peel-letter 0.72s ease-in calc(var(--i) * 42ms) both;
+}
+@keyframes peel-letter {
+  0% { transform: none; }
+  40% { transform: rotate3d(1, 0.35, 0, -90deg); animation-timing-function: linear; }
+  60% { transform: rotate3d(1, 0.35, 0, -135deg); animation-timing-function: linear; }
+  100% { transform: translate3d(0.5em, 1.5em, 2.2em) rotate3d(1, 0.5, 0.4, -230deg); }
+}
+
+/*
+  The sides swap as the letter passes edge-on, at 40%. Timed by hand because Safari doesn't
+  reliably hide the back of an element here, and showed upside-down tape on the painted wall.
+  Faded on the faces, not the group: opacity on a 3D parent flattens it.
+*/
+.wall[data-stage='peeling'] :is(.glyph-front, .glyph-back) {
+  animation: front-letter 0.72s linear calc(var(--i) * 42ms) both;
+}
+.wall[data-stage='peeling'] .glyph-back {
+  animation-name: back-letter;
+}
+@keyframes front-letter {
+  0%, 40% { opacity: 1; }
+  40.1%, 100% { opacity: 0; }
+}
+@keyframes back-letter {
+  0%, 40% { opacity: 0; }
+  40.1%, 62% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Tape is stuck to the wall until its turn, so the wall under it can't show yet. */
+.wall[data-stage='peeling'] .glyph-bare {
+  animation: bare-letter 1ms linear calc(var(--i) * 42ms) both;
+}
+@keyframes bare-letter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.roller-tool {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 50% 30px;
+  filter: drop-shadow(10px 18px 10px rgb(0 0 0 / 0.28));
+  transition: opacity 0.35s 0.05s;
+}
+.roller-tool[data-holding] {
+  opacity: 1;
+  transition-duration: 0.08s;
+}
+.roller-sleeve {
+  position: absolute;
+  inset: 0 3% auto 0;
+  height: 60px;
+  border-radius: 9px;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.4) 26%, transparent 52%, rgb(0 0 0 / 0.42)),
+    repeating-linear-gradient(92deg, rgb(0 0 0 / 0.1) 0 1px, transparent 1px 4px),
+    var(--wet);
+}
+
+/* ---------------------------------------------------------------------------
+   The bathroom you scroll through
+   --------------------------------------------------------------------------- */
+
+.walk {
+  height: 560svh;
+}
+.walk-view {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+.walk-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.walk-canvas[data-ready] {
+  opacity: 1;
+}

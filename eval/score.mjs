@@ -3,8 +3,9 @@
  * arithmetic that decides which model ships can be unit tested (score.test.mjs).
  */
 
-/** Neurons per million tokens, from the Workers AI pricing page, 3 December 2026. */
+/** Neurons per million tokens, from the Workers AI pricing page, 28 December 2026. */
 export const NEURON_RATES = {
+  '@cf/google/gemma-4-26b-a4b-it': { input: 9_091, output: 27_273 },
   '@cf/qwen/qwen3.8-27b': { input: 40_909, output: 290_909 },
   '@cf/mistralai/mistral-small-3.1-24b-instruct': { input: 31_876, output: 50_488 },
   '@cf/meta/llama-4-scout-17b-16e-instruct': { input: 24_545, output: 77_273 },

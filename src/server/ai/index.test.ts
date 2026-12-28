@@ -96,6 +96,19 @@ describe('workers-ai provider', () => {
     expect(result.usage).toEqual({ inputTokens: 900, outputTokens: 80 })
   })
 
+  it('asks Gemma 4 for a schema with reasoning off, in the fields it accepts', async () => {
+    const run = vi.fn(async () => ({ choices: [{ message: { content: reply } }], usage: {} }))
+    const gemma = { AI_PROVIDER: 'workers-ai', AI_MODEL: '@cf/google/gemma-4-26b-a4b-it' }
+    const result = await getVisionProvider(env({ ...gemma, AI: { run } })).analyzeJob(input)
+
+    const [, body] = run.mock.calls[0] as unknown as [string, Record<string, unknown>]
+    expect(body.response_format).toMatchObject({ type: 'json_schema' })
+    expect(body.max_completion_tokens).toBe(2048)
+    expect(body.max_tokens).toBeUndefined()
+    expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
+    expect(result.analysis.surfaces[0].priceBookName).toBe('Interior walls')
+  })
+
   it('is a 503 with instructions when the binding is missing', async () => {
     await expect(getVisionProvider(env(config)).analyzeJob(input)).rejects.toMatchObject({ status: 503 })
   })

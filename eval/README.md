@@ -72,7 +72,7 @@ Run a small batch first. After two scans the runner prints the Neurons per scan 
 projects the whole run against the 10,000 free per day. It stops if the run will not fit.
 
 ```powershell
-node eval/photo-test.mjs --models "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/qwen/qwen3.8-27b" --limit 3
+node eval/photo-test.mjs --models "@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/qwen/qwen3.8-27b" --limit 3
 ```
 
 Every model is probed first, with no image, one image, then two. The token counts must

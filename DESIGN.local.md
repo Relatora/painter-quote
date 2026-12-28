@@ -36,6 +36,18 @@ the user already works by.
 
 The code is `components/tape.tsx`; what counts as unsettled is `shared/lines.ts`.
 
+## The website
+
+The page at `/` sells the app, so it is allowed what the app is not. These exceptions stop at
+`src/client/site/`.
+
+- **Colour.** The wall takes one of four paint colours, and the room and the last section follow it.
+  None is blue: tape still means unsettled, here a piece of work nobody has priced.
+- **Depth.** The roller casts a shadow and the bathroom is lit, because they are objects.
+- **One performance.** The wall paints itself once, on arrival. After that, everything moves
+  because someone scrolled or tapped, and scrolling is never taken over.
+- **Never "the only app that".** Claims are limited to what the app does today.
+
 ## Dark mode
 
 Light is the default and the app never follows the phone's own setting, because of the

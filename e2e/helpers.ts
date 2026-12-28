@@ -31,7 +31,7 @@ export const button = (page: Page, name: string | RegExp) => page.getByRole('but
 export const total = (page: Page) => page.locator('footer', { hasText: /Finish|Send quote/ })
 
 export async function newQuote(page: Page, title: string) {
-  await page.goto('/')
+  await page.goto('/quotes')
   await button(page, 'New quote').click()
   await page.waitForURL(/\/quote\//)
   await page.getByLabel('Job title').fill(title)
