@@ -82,11 +82,6 @@
   transform-style: preserve-3d;
   transform-origin: 0% 100%;
 }
-.glyph-front,
-.glyph-back {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
 /* Tape under wet paint: the same colour, with just enough edge to know it's there. */
 .glyph-front {
   color: var(--wet);
@@ -98,6 +93,7 @@
 .glyph-back {
   color: var(--color-tape);
   transform: rotateX(180deg);
+  opacity: 0;
 }
 .wall[data-stage='painting'] .glyph[data-covered] .glyph-lift,
 .wall[data-stage='peeling'] .glyph-lift {
@@ -108,20 +104,33 @@
   visibility: visible;
 }
 .wall[data-stage='peeling'] .glyph-lift {
-  animation: peel-letter 0.72s cubic-bezier(0.45, 0, 0.7, 0.4) calc(var(--i) * 42ms) both;
+  animation: peel-letter 0.72s ease-in calc(var(--i) * 42ms) both;
 }
 @keyframes peel-letter {
   0% { transform: none; }
-  55% { transform: rotate3d(1, 0.35, 0, -128deg); }
+  40% { transform: rotate3d(1, 0.35, 0, -90deg); animation-timing-function: linear; }
+  60% { transform: rotate3d(1, 0.35, 0, -135deg); animation-timing-function: linear; }
   100% { transform: translate3d(0.5em, 1.5em, 2.2em) rotate3d(1, 0.5, 0.4, -230deg); }
 }
 
-/* Faded on the faces, not the group: opacity on a 3D parent flattens it and hides the back. */
+/*
+  The sides swap as the letter passes edge-on, at 40%. Timed by hand because Safari doesn't
+  reliably hide the back of an element here, and showed upside-down tape on the painted wall.
+  Faded on the faces, not the group: opacity on a 3D parent flattens it.
+*/
 .wall[data-stage='peeling'] :is(.glyph-front, .glyph-back) {
-  animation: fade-letter 0.72s linear calc(var(--i) * 42ms) both;
+  animation: front-letter 0.72s linear calc(var(--i) * 42ms) both;
 }
-@keyframes fade-letter {
-  0%, 60% { opacity: 1; }
+.wall[data-stage='peeling'] .glyph-back {
+  animation-name: back-letter;
+}
+@keyframes front-letter {
+  0%, 40% { opacity: 1; }
+  40.1%, 100% { opacity: 0; }
+}
+@keyframes back-letter {
+  0%, 40% { opacity: 0; }
+  40.1%, 62% { opacity: 1; }
   100% { opacity: 0; }
 }
 

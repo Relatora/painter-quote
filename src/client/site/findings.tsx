@@ -108,11 +108,12 @@ export function RunningTotal({
             <strong>{money(prep)} of prep</strong> you would have done for free.
           </>
         )}
+        {left === 0 && ' '}
         {left === 0 && (
           <button
             type="button"
             onClick={onRestart}
-            className="ml-3 font-semibold underline underline-offset-4"
+            className="font-semibold underline underline-offset-4"
           >
             Start over
           </button>

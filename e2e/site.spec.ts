@@ -38,6 +38,9 @@ test.describe('with less motion', () => {
 
 test('the wall is taped, painted and peeled, then takes another colour', async ({ page }) => {
   await page.goto('/')
+  // Safari once showed the back of the tape, upside down, before anything had been peeled.
+  await expect(page.locator('.wall[data-stage="painting"]')).toBeVisible({ timeout: 15_000 })
+  expect(await page.locator('.glyph-back').first().evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
   await expect(page.locator('.wall[data-stage="bare"]')).toBeVisible({ timeout: 15_000 })
   // The lettering has to fit the wall it was masked on.
   const lettering = await page.locator('h1 .glyph').evaluateAll((all) =>
