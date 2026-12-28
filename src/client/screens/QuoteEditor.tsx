@@ -338,7 +338,7 @@ function Editor({ id }: { id: string }) {
     try {
       await api.deleteQuote(id)
       queue.discard()
-      navigate('/', { replace: true })
+      navigate('/quotes', { replace: true })
       toast('Quote deleted')
     } catch (e) {
       setSheet(null)
@@ -351,7 +351,7 @@ function Editor({ id }: { id: string }) {
       <main className="pt-safe mx-auto min-h-dvh max-w-xl">
         <ErrorNote message={loadError} onRetry={() => void load()} />
         <div className="px-5">
-          <ButtonLink to="/">Back to quotes</ButtonLink>
+          <ButtonLink to="/quotes">Back to quotes</ButtonLink>
         </div>
       </main>
     )
@@ -399,7 +399,7 @@ function Editor({ id }: { id: string }) {
         <div className="flex min-h-dvh min-w-0 flex-col">
           <header className="pt-safe sticky top-0 z-20 bg-canvas">
             <div className="mx-auto flex w-full max-w-4xl items-center px-1.5 py-1 tab:px-3">
-              <IconLink to="/" label="Back to quotes">
+              <IconLink to="/quotes" label="Back to quotes">
                 <BackIcon className="h-7 w-7" />
               </IconLink>
               <SaveNote state={saveState} />

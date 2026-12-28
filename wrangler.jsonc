@@ -12,7 +12,9 @@
     "not_found_handling": "single-page-application",
     // Without this, any page navigation is answered with the app shell and never reaches the
     // Worker, so tapping an emailed sign-in link opened the app without signing anyone in.
-    "run_worker_first": ["/api/*", "/auth/*"]
+    // "/" goes through it to add the website's link preview.
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/api/*", "/auth/*"]
   },
 
   "observability": { "enabled": true },
@@ -51,7 +53,8 @@
     // config, not code; see src/server/ai/index.ts for every AI_* setting. AI_API_KEY,
     // when a provider needs one, is a secret: `npx wrangler secret put AI_API_KEY`.
     "AI_PROVIDER": "workers-ai",
-    // Provisional until the week-one photo test picks the model (eval/README.md).
-    "AI_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct"
+    // Chosen on price, licence and data terms; still to be confirmed on real job photos
+    // (eval/README.md).
+    "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it"
   }
 }

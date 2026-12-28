@@ -63,7 +63,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(button(page, 'Saved')).toBeDisabled()
     await readable(page, 'settings')
 
-    await page.goto('/')
+    await page.goto('/quotes')
     await readable(page, 'empty home')
     await newQuote(page, 'Bathroom')
     await readable(page, 'empty quote')
@@ -87,7 +87,7 @@ for (const theme of ['light', 'dark'] as const) {
       await button(page, close).first().click()
     }
     await saved(page)
-    await page.goto('/')
+    await page.goto('/quotes')
     await expect(page.getByRole('link', { name: /Bathroom/ })).toBeVisible()
     await readable(page, 'home')
     await page.goto('/signin')
@@ -130,7 +130,7 @@ test('a new currency reaches unsent quotes and leaves sent ones alone', async ({
   await page.getByLabel('Currency').selectOption('CAD')
   await button(page, 'Save changes').click()
   await expect(button(page, 'Saved')).toBeVisible()
-  await page.goto('/')
+  await page.goto('/quotes')
   await expect(page.getByRole('link', { name: /Sent in dollars/ })).toContainText('$125.00 USD')
   await expect(page.getByRole('link', { name: /Not sent/ })).not.toContainText('USD')
 

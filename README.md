@@ -25,6 +25,28 @@ To watch offline, download the MP4s and `.srt` captions from the
 [v0.6.0 release](https://github.com/Relatora/painter-quote/releases/tag/v0.6.0). They were recorded
 on that version, so they don't show [dark mode or the currency setting](#light-dark-and-currency).
 
+## The website
+
+![The website: the headline has been masked in tape and painted over, and the letters are peeling off to leave crisp white type](docs/screenshots/site-wall.png)
+
+The front page is the pitch, done the way a painter would do it. The headline is masked in blue
+tape, a roller paints the wall over it, and the letters peel off to leave a crisp edge. Pick another
+colour and it's repainted. Then scrolling walks you through a 3D bathroom, to the split caulk,
+the ceiling stain and the nail holes. Tape comes off each one, and the quote goes up by what it was missing.
+
+![A 3D bathroom with tape peeling off a split caulk line at the tub, above a running quote total](docs/screenshots/site-room.png)
+
+The website and the app are one deployment: the site is at `/` and the painter's quotes are at
+`/quotes`, in any browser on a phone, tablet or computer.
+
+- **The total is real.** It uses the same pricing code and starting rates as the app.
+- **The 3D code loads for the website only**, when the room is about to scroll into view. The app
+  and the customer's quote never download it.
+- **It works without 3D.** With reduced motion set, or no WebGL, the same prep is found by peeling
+  tape off three photos.
+- **Link previews are added for `/` alone**, so a quote texted to a homeowner never arrives under
+  a sales pitch for painters.
+
 ## The idea: painter's tape
 
 Blue tape means *not settled yet*. It covers every quantity and price the painter hasn't
@@ -168,7 +190,7 @@ price book fills itself in through use.
 
 | Layer | Choice |
 | --- | --- |
-| Client | React, Vite, TypeScript, Tailwind, PWA |
+| Client | React, Vite, TypeScript, Tailwind, PWA, Three.js on the website |
 | Platform | Cloudflare Workers |
 | Framework | Hono |
 | Database | Cloudflare D1 |
@@ -198,7 +220,11 @@ the Worker's own binding, no key), any OpenAI-compatible endpoint (`AI_BASE_URL`
 output validation and the merging of multi-photo results are shared, so a provider is
 only a transport. All settings are listed in `src/server/ai/index.ts`.
 
-`eval/` holds the photo test that picks the model: it runs real job photos through each
+The current choice is Gemma 4 26B on Workers AI. It costs the least of the four candidates that read
+images, so the free daily allowance goes furthest, and it is openly licensed. Its accuracy on
+real job photos hasn't been measured yet.
+
+`eval/` holds the photo test that will confirm it: it runs real job photos through each
 candidate and scores the answers against what a painter would charge for. See
 [eval/README.md](eval/README.md).
 
@@ -229,12 +255,15 @@ implementations of money math would eventually give two answers.
 
 Photo to quote works end to end: capture job photos, let the AI find the work, confirm what
 applies, settle quantities and prices, share a link, and the customer opens a real document.
-The latest version is [v0.7.0](https://github.com/Relatora/painter-quote/releases/tag/v0.7.0),
-which added dark mode and six currencies.
+The latest version is [v0.8.0](https://github.com/Relatora/painter-quote/releases/tag/v0.8.0),
+which added the website.
 
 Sign-in is by magic link, with no password to choose or forget. While `DEMO_MODE=1` an
 unauthenticated visitor falls back to a shared demo account, so a painter can still be
 handed a phone during validation with nothing in the way.
+
+With `DEMO_MODE` off, sign-in refuses to run until `SESSION_SECRET` is set, because the
+development key is in this repository.
 
 `DEMO_MODE=1` is also the default for the AI step, which returns a realistic sample rather
 than calling a model, so a demo never depends on a live API call.

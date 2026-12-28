@@ -1,8 +1,10 @@
 import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'
+import { HTTPException } from 'hono/http-exception'
 import { isCurrency } from '../shared/types'
 import type { PublicQuote, QuoteWithItems, Contractor } from '../shared/types'
 import { PHOTO_MAX_BYTES } from '../shared/types'
+import { BRAND } from '../shared/brand'
 import { calculateTotals, lineTotalCents } from '../shared/pricing'
 import { isUnfinished } from '../shared/lines'
 import { createProvider, getVisionProvider, resolveAiConfig, VisionError, type AiEnv } from './ai'
@@ -49,6 +51,8 @@ import {
 export type Bindings = {
   DB: D1Database
   PHOTOS: R2Bucket
+  /** The built client. Only "/" is fetched through the Worker; see the website route. */
+  ASSETS: Fetcher
   /** Workers AI. Present when wrangler.jsonc declares it; see src/server/ai. */
   AI?: Ai
   DEMO_MODE: string
@@ -77,12 +81,21 @@ const app = new Hono<{ Bindings: Bindings }>()
 const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000
 
 /**
- * Development fallback only. A deployment MUST set SESSION_SECRET as a Wrangler secret:
+ * Demo mode only. A real deployment MUST set SESSION_SECRET as a Wrangler secret:
  * with a known signing key anybody could forge a session for any contractor.
  */
 const DEV_SECRET = 'painter-quote-development-only-secret'
 
-const sessionSecret = (env: Bindings) => env.SESSION_SECRET || DEV_SECRET
+function sessionSecret(env: Bindings): string {
+  if (env.SESSION_SECRET) return env.SESSION_SECRET
+  // The fallback is in a public repository. Refuse to run a real deployment on it.
+  if (env.DEMO_MODE !== '1') {
+    throw new HTTPException(503, {
+      res: Response.json({ error: 'Sign-in is not configured on this server.' }, { status: 503 }),
+    })
+  }
+  return DEV_SECRET
+}
 const isHttps = (url: string) => new URL(url).protocol === 'https:'
 
 const unauthorized = { error: 'Sign in to continue.' } as const
@@ -200,7 +213,7 @@ app.get('/auth/callback', async (c) => {
 
   const session = await createSession(contractor.id, sessionSecret(c.env))
   c.header('Set-Cookie', sessionCookie(session, isHttps(c.req.url)))
-  return c.redirect('/', 302)
+  return c.redirect('/quotes', 302)
 })
 
 app.post('/api/auth/logout', (c) => {
@@ -642,6 +655,37 @@ app.get('/api/public/:token', async (c) => {
     return c.json({ error: 'This quote is being updated.' }, 409)
   }
   return c.json(toPublicQuote(found.quote, found.contractor))
+})
+
+// ---------------------------------------------------------------------------
+// Website
+// ---------------------------------------------------------------------------
+
+/**
+ * Every address is answered with the same page shell, and link previews are read from it
+ * without running any script. The sales copy is added for "/" alone, so a quote texted to a
+ * homeowner can never arrive under a preview telling painters how to charge more.
+ */
+app.get('/', async (c) => {
+  const page = await c.env.ASSETS.fetch(c.req.raw)
+  const { origin } = new URL(c.req.url)
+  const title = `${BRAND}: get paid for the prep`
+  const description =
+    'Photograph the job, see the prep painters forget to charge for, and send the quote before you leave.'
+  const tags = [
+    `<meta name="description" content="${description}">`,
+    `<link rel="canonical" href="${origin}/">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:url" content="${origin}/">`,
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${description}">`,
+    `<meta property="og:image" content="${origin}/preview.png">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join('')
+  return new HTMLRewriter()
+    .on('title', { element: (el) => void el.setInnerContent(title) })
+    .on('head', { element: (el) => void el.append(tags, { html: true }) })
+    .transform(page)
 })
 
 // Any unmatched /api/* path is a 404 rather than falling through to the SPA shell,

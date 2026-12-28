@@ -84,7 +84,7 @@ export default function Settings() {
     <div className="flex min-h-dvh flex-col">
       <header className="pt-safe sticky top-0 z-20 bg-canvas">
         <div className="mx-auto max-w-2xl px-1.5 py-1">
-          <IconLink to="/" label="Back to quotes">
+          <IconLink to="/quotes" label="Back to quotes">
             <BackIcon className="h-7 w-7" />
           </IconLink>
         </div>

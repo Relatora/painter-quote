@@ -57,6 +57,13 @@ export interface AiConfig {
  * Sources: each model's input schema in the Workers AI catalogue.
  */
 const MODEL_HINTS: Record<string, Partial<ChatSettings>> = {
+  // OpenAI-shaped, like Qwen below. It can reason before answering; reasoning bills as
+  // output, so it stays off unless the photo test shows it finds more.
+  '@cf/google/gemma-4-26b-a4b-it': {
+    jsonMode: 'json_schema',
+    maxTokensField: 'max_completion_tokens',
+    extraBody: { chat_template_kwargs: { enable_thinking: false } },
+  },
   // OpenAI-shaped: `response_format.json_schema` takes `{ name, schema }`, `max_tokens` is
   // deprecated in favour of `max_completion_tokens`, and reasoning is on by default at
   // the highest effort. Reasoning tokens bill as output, the expensive side, so ask for
@@ -75,8 +82,8 @@ const MODEL_HINTS: Record<string, Partial<ChatSettings>> = {
 }
 
 const PROVIDER_DEFAULTS: Record<Exclude<ProviderName, 'demo'>, { model?: string; jsonMode: JsonMode }> = {
-  // No default model in code: wrangler.jsonc names one, provisional until the week-one
-  // photo test picks it, so the choice is visible in config rather than buried here. A
+  // No default model in code: wrangler.jsonc names one, provisional until the
+  // photo test confirms it, so the choice is visible in config rather than buried here. A
   // deploy with AI_MODEL unset fails loudly instead. Unknown Workers AI models get no JSON
   // parameter, because some reject parameters their schema does not list.
   'workers-ai': { jsonMode: 'none' },

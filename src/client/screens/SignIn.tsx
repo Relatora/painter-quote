@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { BRAND } from '../../shared/brand'
 import { api, ApiError } from '../lib/api'
 import { Button, ButtonLink, ErrorNote, Field } from '../components/ui'
 import { Tape } from '../components/tape'
@@ -40,7 +41,7 @@ export default function SignIn() {
     <div className="flex min-h-dvh flex-col overflow-clip tab:grid tab:grid-cols-2">
       <header className="pt-safe relative bg-plaster">
         <div className="mx-auto max-w-md px-6 pt-20 pb-16 tab:mx-0 tab:max-w-none tab:px-10 tab:pt-24">
-          <h1 className="sign text-[3.25rem] tab:text-[clamp(3.25rem,8.5vw,6.5rem)]">Painter Quote</h1>
+          <h1 className="sign text-[3.25rem] tab:text-[clamp(3.25rem,8.5vw,6.5rem)]">{BRAND}</h1>
         </div>
         {/* The tape line between the wall and the trim. It peels once the link is sent. */}
         <div className="absolute inset-x-0 -bottom-4 h-8 tab:top-0 tab:right-0 tab:bottom-auto tab:left-auto tab:h-dvh tab:w-0">

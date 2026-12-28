@@ -3,9 +3,11 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { VitePWA } from 'vite-plugin-pwa'
+import { BRAND } from './src/shared/brand.ts'
 
 export default defineConfig({
   plugins: [
+    { name: 'brand', transformIndexHtml: (html) => html.replaceAll('%BRAND%', BRAND) },
     react(),
     tailwindcss(),
     // Runs the Hono Worker inside the Vite dev server, so `npm run dev` serves the
@@ -27,7 +29,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'Painter Quote',
+        name: BRAND,
         short_name: 'Quote',
         description: 'Photo and description to a professional painting quote in under a minute.',
         theme_color: '#ffffff',
@@ -35,7 +37,10 @@ export default defineConfig({
         display: 'standalone',
         // Free to turn: a tablet on a kitchen counter is usually on its side.
         orientation: 'any',
-        start_url: '/',
+        start_url: '/quotes',
+        // The id was "/" while that was the start page. Keeping it means an installed app is
+        // updated rather than treated as a different one.
+        id: '/',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -45,6 +50,8 @@ export default defineConfig({
       workbox: {
         // The lettering is part of the app shell: cached once, then it costs no signal.
         globPatterns: ['**/*.{js,css,html,svg}', 'assets/archivo-latin-wdth-*.woff2'],
+        // The website's 3D room is half a megabyte that a painter's phone has no use for.
+        globIgnores: ['assets/room-*.js'],
         // Never cache the API. A stale quote total is worse than an offline error. Sign-in
         // links belong to the Worker too: answering one from the cache would sign nobody in.
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
